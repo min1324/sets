@@ -8,15 +8,22 @@ import (
 	"time"
 )
 
-func NewUint64Set(max uint64) *Uint64Set {
-	var s Uint64Set
+func nextPowerOfTwo(length int) uint {
+	shift := uint(bits.Len(uint(length)))
+	return uint(1 << shift)
+}
+
+func NewUint64Set(max uint64) *BitSet {
+	var s BitSet
 	s.Init(max)
 	return &s
 }
 
-// Uint64Set 数字集合
-type Uint64Set struct {
+// BitSet 数字集合
+type BitSet struct {
 	once sync.Once
+
+	done atomic.Uint32 // done = 1表示已经完成初始化
 
 	max uint64 // max value
 	// 最高1位位标记位，
@@ -28,6 +35,7 @@ type Uint64Set struct {
 const (
 	bitShift = 5
 	mask     = 1<<bitShift - 1
+	maxCap   = 1 << 32
 )
 
 const (
@@ -65,27 +73,33 @@ func encodeValue(idx uint64, mod uint64) uint64 {
 // num = idx*32 +mod
 //
 // idx: data索引, idx = num/32 <=> num>>5
-// mod: data[idx]中存储的值
+// mod: data[idx]中存储的位，如果mod=5,则存在右往左数五位
 func decodeValue(num uint64) (idx uint64, mod uint64) {
 	return num >> bitShift, num & mask
 }
 
-func (s *Uint64Set) Init(max uint64) {
+func (s *BitSet) Init(maxVal uint64) {
+	s.lazyInit(maxVal)
+}
+
+// may concurrent with clean
+func (s *BitSet) lazyInit(maxVal uint64) {
 	s.once.Do(func() {
-		s.max = max
-		idx := max >> bitShift
-		s.data = make([]uint64, idx+1)
-		// atomic.StorePointer((*unsafe.Pointer)(unsafe.Pointer(&s.data)),
-		// 	unsafe.Pointer(&data))
-		// runtime.KeepAlive(data)
+		if maxVal < 1 || maxVal > maxCap {
+			maxVal = maxCap
+		}
+		s.max = maxVal
+		s.data = make([]uint64, (maxVal>>bitShift)+1)
+		s.done.Store(1)
 	})
 }
 
-func (s *Uint64Set) Has(val uint64) bool {
-	if s.data == nil {
-		return false
-	}
-	if val > s.max {
+func (s *BitSet) isInit() bool {
+	return s.done.Load() == 1
+}
+
+func (s *BitSet) Has(val uint64) bool {
+	if val > s.max && s.isInit() {
 		return false
 	}
 	idx, mod := decodeValue(val)
@@ -94,13 +108,12 @@ func (s *Uint64Set) Has(val uint64) bool {
 	return item&valBit != 0
 }
 
-func (s *Uint64Set) Add(val uint64) bool {
-	if val > s.max {
+func (s *BitSet) Add(val uint64) bool {
+	if val > s.max && s.isInit() {
 		return false
 	}
-	if s.data == nil {
-		s.Init(val)
-	}
+	s.lazyInit(val)
+
 	idx, mod := decodeValue(val)
 	valBit := uint64(1) << mod
 	for {
@@ -120,11 +133,8 @@ func (s *Uint64Set) Add(val uint64) bool {
 	}
 }
 
-func (s *Uint64Set) Delete(val uint64) {
-	if val > s.max {
-		return
-	}
-	if s.data == nil {
+func (s *BitSet) Delete(val uint64) {
+	if val > s.max && s.isInit() {
 		return
 	}
 	idx, mod := decodeValue(val)
@@ -146,7 +156,10 @@ func (s *Uint64Set) Delete(val uint64) {
 	}
 }
 
-func (s *Uint64Set) Range(f func(uint64) bool) {
+func (s *BitSet) Range(f func(uint64) bool) {
+	if !s.isInit() {
+		return
+	}
 	catrue := make([]uint64, len(s.data))
 	for i := 0; i < len(s.data); i++ {
 		catrue[i] = atomic.LoadUint64(&s.data[i])
@@ -165,7 +178,10 @@ func (s *Uint64Set) Range(f func(uint64) bool) {
 	}
 }
 
-func (s *Uint64Set) Slice() []uint64 {
+func (s *BitSet) Slice() []uint64 {
+	if !s.isInit() {
+		return nil
+	}
 	var result []uint64
 	s.Range(func(num uint64) bool {
 		result = append(result, num)
@@ -174,8 +190,8 @@ func (s *Uint64Set) Slice() []uint64 {
 	return result
 }
 
-func (s *Uint64Set) Min() uint64 {
-	if s.data == nil {
+func (s *BitSet) Min() uint64 {
+	if s.isInit() {
 		return 0
 	}
 	for i := 0; i < len(s.data); i++ {
@@ -190,8 +206,8 @@ func (s *Uint64Set) Min() uint64 {
 	return 0
 }
 
-func (s *Uint64Set) Max() uint64 {
-	if s.data == nil {
+func (s *BitSet) Max() uint64 {
+	if s.isInit() {
 		return 0
 	}
 	for i := len(s.data) - 1; i >= 0; i-- {
@@ -201,15 +217,16 @@ func (s *Uint64Set) Max() uint64 {
 			num := encodeValue(uint64(i), mod)
 			return num
 		}
-
 	}
 	return 0
 }
 
-func (s *Uint64Set) TakeMin() (uint64, bool) {
-	i := 0
+func (s *BitSet) TakeMin() (uint64, bool) {
+	if s.isInit() {
+		return 0, false
+	}
 	spin := 1
-	for i < len(s.data) {
+	for i := 0; i < len(s.data); {
 		item := atomic.LoadUint64(&s.data[i])
 		data, ver := unpackItem(item)
 		if data == 0 {
@@ -237,7 +254,10 @@ func (s *Uint64Set) TakeMin() (uint64, bool) {
 	return 0, false
 }
 
-func (s *Uint64Set) TakeMax() (uint64, bool) {
+func (s *BitSet) TakeMax() (uint64, bool) {
+	if s.isInit() {
+		return 0, false
+	}
 	i := len(s.data) - 1
 	spin := 1
 	for i >= 0 {
@@ -270,29 +290,31 @@ func (s *Uint64Set) TakeMax() (uint64, bool) {
 	return 0, false
 }
 
-func (s *Uint64Set) Clear() {
-	data := make([]uint64, s.max>>bitShift+1)
-	s.data = data
-	// atomic.SwapPointer((*unsafe.Pointer)(unsafe.Pointer(&s.data)),
-	// 	unsafe.Pointer(&data))
+func (s *BitSet) Clean() {
+	if s.isInit() {
+		return
+	}
+	s.done.Store(0)
+	for i := 0; i < len(s.data); i++ {
+		s.data[i] = 0
+	}
+	s.done.Store(1)
 }
 
-func (s *Uint64Set) Copy() *Uint64Set {
-	var copy Uint64Set
+func (s *BitSet) Copy() *BitSet {
+	if s.isInit() {
+		var copy BitSet
+		return &copy
+	}
+	var copy BitSet
 	copy.Init(s.max)
 	for i := 0; i < len(s.data); i++ {
 		copy.data[i] = atomic.LoadUint64(&s.data[i])
-		// for {
-		// 	src := atomic.LoadUint64(&s.data[i])
-		// 	if atomic.CompareAndSwapUint64(&copy.data[i], 0, src) {
-		// 		break
-		// 	}
-		// }
 	}
 	return &copy
 }
 
-func (s *Uint64Set) ReCount() int {
+func (s *BitSet) ReCount() int {
 	var count = 0
 	for i := 0; i < len(s.data); i++ {
 		item := atomic.LoadUint64(&s.data[i]) & dataMask
@@ -301,10 +323,35 @@ func (s *Uint64Set) ReCount() int {
 	return count
 }
 
+func (s *BitSet) growWork(delta uint64) {
+	leno := len(s.data) + int(delta)
+	lens := len(s.data)
+	newData := make([]uint64, leno)
+	for i := 0; i < lens; i++ {
+		for {
+			item := atomic.LoadUint64(&s.data[i]) & dataMask
+			if atomic.CompareAndSwapUint64(&s.data[i], item, item|flagMask) {
+				// 旧的冻结，然后用新的替换，所以不用存other在旧里
+				newItem := (item) &^ flagMask
+				atomic.StoreUint64(&newData[i], newItem)
+				break
+			}
+		}
+	}
+	// 扩容会数据竞争
+	s.data = newData
+}
+
 // 将other并入s, other为空则忽略
 // 如果other比s大，则s会扩容
 // 扩容并发访问值可能丢掉
-func (s *Uint64Set) Union(other *Uint64Set) *Uint64Set {
+func (s *BitSet) Union(other *BitSet) *BitSet {
+	if other == nil {
+		return s
+	}
+	if !s.isInit() {
+		s.Init(other.max)
+	}
 	lens := len(s.data)
 	leno := len(other.data)
 	if leno == 0 {
@@ -329,8 +376,8 @@ func (s *Uint64Set) Union(other *Uint64Set) *Uint64Set {
 			item := atomic.LoadUint64(&other.data[i]) & dataMask
 			atomic.StoreUint64(&newData[i], item)
 		}
+		// 扩容会数据竞争
 		s.data = newData
-		// atomic.SwapPointer((*unsafe.Pointer)(unsafe.Pointer(&s.data)), unsafe.Pointer(&newData))
 		s.max = other.max
 		return s
 	}
@@ -352,7 +399,14 @@ func (s *Uint64Set) Union(other *Uint64Set) *Uint64Set {
 }
 
 // 交集 a 和 b 都有
-func (s *Uint64Set) Intersect(other *Uint64Set) *Uint64Set {
+func (s *BitSet) Intersect(other *BitSet) *BitSet {
+	if other == nil {
+		s.Clean()
+		return s
+	}
+	if !s.isInit() {
+		return s
+	}
 	minLen := min(len(s.data), len(other.data))
 	for i := 0; i < minLen; i++ {
 		for {
@@ -382,7 +436,13 @@ func (s *Uint64Set) Intersect(other *Uint64Set) *Uint64Set {
 }
 
 // 在 s 不在 other 中
-func (s *Uint64Set) Difference(other *Uint64Set) *Uint64Set {
+func (s *BitSet) Difference(other *BitSet) *BitSet {
+	if other == nil {
+		return s
+	}
+	if !s.isInit() {
+		return s
+	}
 	minLen := min(len(s.data), len(other.data))
 	for i := 0; i < minLen; i++ {
 		for {
@@ -398,7 +458,13 @@ func (s *Uint64Set) Difference(other *Uint64Set) *Uint64Set {
 }
 
 // 对称差集 a 或 b 有，但不同时都有
-func (s *Uint64Set) SymmetricDifference(other *Uint64Set) *Uint64Set {
+func (s *BitSet) SymmetricDifference(other *BitSet) *BitSet {
+	if other == nil {
+		return s
+	}
+	if !s.isInit() {
+		s.Init(other.max)
+	}
 	lens := len(s.data)
 	leno := len(other.data)
 	if lens < leno {
@@ -409,7 +475,7 @@ func (s *Uint64Set) SymmetricDifference(other *Uint64Set) *Uint64Set {
 			for {
 				item := atomic.LoadUint64(&s.data[i]) & dataMask
 				if atomic.CompareAndSwapUint64(&s.data[i], item, item|flagMask) {
-					// 旧的冻结，然后用新的替换，所以不用存other在旧里
+					// 旧的冻结，然后用新的替换，所以不用将other存在旧里
 					data, ver := unpackItem(item)
 					atomic.StoreUint64(&newData[i], packItem(data^othData, ver+1))
 					break
@@ -422,7 +488,6 @@ func (s *Uint64Set) SymmetricDifference(other *Uint64Set) *Uint64Set {
 		}
 		// TODO 并发访问值可能丢掉
 		s.data = newData
-		// atomic.SwapPointer((*unsafe.Pointer)(unsafe.Pointer(&s.data)), unsafe.Pointer(&newData))
 		s.max = other.max
 		return s
 	}
@@ -439,142 +504,4 @@ func (s *Uint64Set) SymmetricDifference(other *Uint64Set) *Uint64Set {
 		}
 	}
 	return s
-}
-func maxmin(x, y int) (max, min int) {
-	if x > y {
-		return x, y
-	}
-	return y, x
-}
-
-// 并集 a 或 b 有
-func Union(a, b *Uint64Set) *Uint64Set {
-	var s Uint64Set
-	maxValue := max(a.max, b.max)
-	maxLen, minLen := maxmin(len(a.data), len(b.data))
-	s.Init(maxValue)
-	for i := 0; i < minLen; i++ {
-		aItem := atomic.LoadUint64(&a.data[i]) & dataMask
-		bItem := atomic.LoadUint64(&b.data[i]) & dataMask
-		atomic.StoreUint64(&s.data[i], packItem(aItem|bItem, 0))
-	}
-	if len(a.data) < len(b.data) {
-		for i := minLen; i < maxLen; i++ {
-			bItem := atomic.LoadUint64(&b.data[i]) & dataMask
-			atomic.StoreUint64(&s.data[i], packItem(bItem, 0))
-		}
-	} else {
-		for i := minLen; i < maxLen; i++ {
-			aItem := atomic.LoadUint64(&a.data[i]) & dataMask
-			atomic.StoreUint64(&s.data[i], packItem(aItem, 0))
-		}
-	}
-	return &s
-}
-
-// 交集 a 和 b 都有
-func Intersect(a, b *Uint64Set) *Uint64Set {
-	var s Uint64Set
-	maxValue := max(a.max, b.max)
-	minLen := min(len(a.data), len(b.data))
-	s.Init(maxValue)
-	for i := 0; i < minLen; i++ {
-		aItem := atomic.LoadUint64(&a.data[i]) & dataMask
-		bItem := atomic.LoadUint64(&b.data[i]) & dataMask
-		atomic.StoreUint64(&s.data[i], packItem(aItem&bItem, 0))
-	}
-	return &s
-}
-
-// 差集 在 a 中不在 b 中
-func Difference(a, b *Uint64Set) *Uint64Set {
-	var s Uint64Set
-	maxValue := max(a.max, b.max)
-	maxLen, minLen := maxmin(len(a.data), len(b.data))
-	s.Init(maxValue)
-	for i := 0; i < minLen; i++ {
-		aItem := atomic.LoadUint64(&a.data[i]) & dataMask
-		bItem := atomic.LoadUint64(&b.data[i]) & dataMask
-		atomic.StoreUint64(&s.data[i], packItem(aItem&^bItem, 0))
-	}
-	if len(a.data) > len(b.data) {
-		for i := minLen; i < maxLen; i++ {
-			atomic.StoreUint64(&s.data[i], atomic.LoadUint64(&a.data[i]))
-		}
-	}
-	return &s
-}
-
-// 对称差集 a 或 b 有，但不同时都有
-func SymmetricDifference(a, b *Uint64Set) *Uint64Set {
-	var s Uint64Set
-	maxValue := max(a.max, b.max)
-	maxLen, minLen := maxmin(len(a.data), len(b.data))
-	s.Init(maxValue)
-	for i := 0; i < minLen; i++ {
-		aItem := atomic.LoadUint64(&a.data[i]) & dataMask
-		bItem := atomic.LoadUint64(&b.data[i]) & dataMask
-		atomic.StoreUint64(&s.data[i], packItem(aItem^bItem, 0))
-	}
-	if len(a.data) < len(b.data) {
-		for i := minLen; i < maxLen; i++ {
-			bItem := atomic.LoadUint64(&b.data[i]) & dataMask
-			atomic.StoreUint64(&s.data[i], packItem(bItem, 0))
-		}
-	} else {
-		for i := minLen; i < maxLen; i++ {
-			aItem := atomic.LoadUint64(&a.data[i]) & dataMask
-			atomic.StoreUint64(&s.data[i], packItem(aItem, 0))
-		}
-	}
-	return &s
-}
-
-// 判断 a 是否是 b 的子集
-func IsSubset(a, b *Uint64Set) bool {
-	la := len(a.data)
-	lb := len(b.data)
-	if la > lb {
-		// a 的长度大于 b，如果超出部分有元素
-		// 那么一定不是子集
-		for i := lb; i < la; i++ {
-			if atomic.LoadUint64(&a.data[i])&dataMask != 0 {
-				return false
-			}
-		}
-	}
-	minlen := min(len(a.data), len(b.data))
-	for i := 0; i < minlen; i++ {
-		itemA := atomic.LoadUint64(&a.data[i]) & dataMask
-		itemB := atomic.LoadUint64(&b.data[i]) & dataMask
-		if itemA&itemB != itemA {
-			return false
-		}
-	}
-	return true
-}
-
-// 判断 a 是否是 b 的超集
-// 即 b 是否是 a 的子集
-func IsSuperset(a, b *Uint64Set) bool {
-	return IsSubset(b, a)
-}
-
-// 判断 a 和 b 是否相等
-func Equal(a, b *Uint64Set) bool {
-	lenA, lenB := len(a.data), len(b.data)
-	maxLen := max(lenA, lenB)
-	for i := 0; i < maxLen; i++ {
-		var itemA, itemB uint64
-		if i < lenA {
-			itemA = atomic.LoadUint64(&a.data[i]) & dataMask
-		}
-		if i < lenB {
-			itemB = atomic.LoadUint64(&b.data[i]) & dataMask
-		}
-		if itemA != itemB {
-			return false
-		}
-	}
-	return true
 }

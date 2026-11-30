@@ -184,7 +184,7 @@ func TestClearAndCopy(t *testing.T) {
 		t.Fatal("Copy failed to copy elements")
 	}
 
-	s.Clear()
+	s.Clean()
 	if s.Has(1) || s.Has(2) {
 		t.Fatal("Clear failed")
 	}
@@ -201,7 +201,7 @@ func TestClearAndCopy(t *testing.T) {
 
 // ================== 集合运算测试 (函数版本) ==================
 
-func setupSets() (*Uint64Set, *Uint64Set) {
+func setupSets() (*BitSet, *BitSet) {
 	a := NewUint64Set(100)
 	b := NewUint64Set(100)
 	// A = {1, 2, 3, 4}
@@ -344,6 +344,9 @@ func TestIsSubset(t *testing.T) {
 	}
 	if IsSubset(a, c) {
 		t.Error("a should not be subset of c")
+	}
+	if Equal(a, c) {
+		t.Error("a should not be Equal of c")
 	}
 }
 
