@@ -9,8 +9,8 @@ import (
 
 func TestPackUnpackItem(t *testing.T) {
 	testCases := []struct {
-		data uint64
 		ver  uint64
+		data uint64
 	}{
 		{0x00000000, 0x00000000},
 		{0xFFFFFFFF, 0x00000000},
@@ -44,8 +44,8 @@ func TestEncodeDecodeValue(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		encoded := encodeValue(tc.idx, tc.mod)
-		idx, mod := decodeValue(encoded)
+		encoded := encodeVal(tc.idx, tc.mod)
+		idx, mod := decodeVal(encoded)
 		if idx != tc.idx {
 			t.Errorf("idx mismatch: got %d, want %d", idx, tc.idx)
 		}
@@ -58,7 +58,7 @@ func TestEncodeDecodeValue(t *testing.T) {
 // ================== 基础功能测试 ==================
 
 func TestAddHasDelete(t *testing.T) {
-	s := NewUint64Set(1000)
+	s := NewSet(1000)
 
 	// 测试添加和查找
 	s.Add(1)
@@ -75,43 +75,70 @@ func TestAddHasDelete(t *testing.T) {
 		t.Error("Has returned true for out-of-bounds value")
 	}
 
-	// 测试重复添加
-	s.Add(1)
-	if s.ReCount() != 3 {
-		t.Errorf("Expected len 3 after duplicate add, got %d", s.ReCount())
-	}
-
 	// 测试删除
-	s.Delete(64)
+	s.Del(64)
 	if s.Has(64) {
 		t.Error("Delete failed")
 	}
-	s.Delete(64) // 重复删除不应报错
+	s.Del(64) // 重复删除不应报错
 }
 
+func TestNotInitFunc(t *testing.T) {
+	var s BitSet
+	s.Difference(nil)
+	s.DiffNot(nil)
+	s.Union(nil)
+	s.Intersect(nil)
+
+	s.TakeMax()
+	s.TakeMin()
+	s.Max()
+	s.Min()
+	s.Clean()
+	s.Copy()
+	s.Has(1)
+	s.Del(1)
+}
+
+// func TestPublicNotInitFunc(t *testing.T) {
+// 	Union(nil, nil)
+// 	Intersect(nil, nil)
+// 	Difference(nil, nil)
+// 	DiffNot(nil, nil)
+// 	IsSubset(nil, nil)
+// 	IsSuperset(nil, nil)
+// 	Equal(nil, nil)
+// }
+
 func TestMinMax(t *testing.T) {
-	s := NewUint64Set(1000)
+	s := NewSet(1000)
 	s.Add(500)
 	s.Add(1)
 	s.Add(999)
 
-	if s.Min() != 1 {
-		t.Errorf("Min() = %d, want 1", s.Min())
+	if m, ok := s.Min(); m != 1 || !ok {
+		t.Errorf("Min() = %d,%v want 1", m, ok)
 	}
-	if s.Max() != 999 {
-		t.Errorf("Max() = %d, want 999", s.Max())
+	if m, ok := s.Max(); m != 999 || !ok {
+		t.Errorf("Max() = %d,%v want 999", m, ok)
 	}
 
 	// 测试空集合
-	emptySet := NewUint64Set(100)
-	if emptySet.Min() != 0 || emptySet.Max() != 0 {
+	emptySet := NewSet(100)
+	if m, ok := emptySet.Min(); m != 0 || ok {
 		t.Error("Empty set Min/Max should be 0")
 	}
+	if m, ok := emptySet.Max(); m != 0 || ok {
+		t.Error("Empty set Min/Max should be 0")
+	}
+
 }
 
 func TestTakeMinMax(t *testing.T) {
-	s := NewUint64Set(1000)
+	s := NewSet(1000)
 	s.Add(10)
+	s.Add(14)
+	s.Add(15)
 	s.Add(20)
 
 	// TakeMin
@@ -131,51 +158,91 @@ func TestTakeMinMax(t *testing.T) {
 	if s.Has(20) {
 		t.Error("TakeMax did not delete element")
 	}
+	s.TakeMax()
+	s.TakeMax()
 
 	// 空集合 Take
 	val, ok = s.TakeMin()
 	if ok || val != 0 {
 		t.Errorf("TakeMin() on empty set = (%d, %v), want (0, false)", val, ok)
 	}
-}
 
-func TestRangeAndSlice(t *testing.T) {
-	s := NewUint64Set(100)
-	expected := []uint64{5, 10, 15, 20}
-	for _, v := range expected {
-		s.Add(v)
+	const cap = 1 << 10
+	s = NewSet(cap)
+	for i := 0; i < cap; i++ {
+		s.Add(uint64(i))
 	}
-
-	var got []uint64
-	s.Range(func(val uint64) bool {
-		got = append(got, val)
-		return true
-	})
-
-	if len(got) != len(expected) {
-		t.Fatalf("Range len mismatch: got %d, want %d", len(got), len(expected))
-	}
-
-	// 由于 Range 是顺序的，可以直接比较
-	for i := 0; i < len(expected); i++ {
-		if got[i] != expected[i] {
-			t.Errorf("Range item %d mismatch: got %d, want %d", i, got[i], expected[i])
+	for i := 0; i < cap; i++ {
+		m, ok := s.TakeMin()
+		if !ok {
+			t.Fatalf("TakeMin failed in %d", i)
+		}
+		if m != uint64(i) {
+			t.Fatalf("TakeMin failed want %d,got %d", i, m)
 		}
 	}
+}
 
-	// 测试提前终止
-	count := 0
-	s.Range(func(val uint64) bool {
-		count++
-		return false // 立即终止
-	})
-	if count != 1 {
-		t.Errorf("Range did not terminate early, count = %d", count)
+func TestKfifo(t *testing.T) {
+	if kfifo(1) != 0 {
+		t.Fatalf("kfifo(1)=%v,want 0", kfifo(1))
 	}
+	if kfifo(2) != 1 {
+		t.Fatalf("kfifo(2)=%v,want 1", kfifo(2))
+	}
+	if kfifo(3) != 3 {
+		t.Fatalf("kfifo(3)=%v,want 3", kfifo(3))
+	}
+	if kfifo(4) != 3 {
+		t.Fatalf("kfifo(4)=%v,want 3", kfifo(4))
+	}
+	if kfifo(5) != 7 {
+		t.Fatalf("kfifo(5)=%v,want 7", kfifo(5))
+	}
+	if kfifo(7) != 7 {
+		t.Fatalf("kfifo(7)=%v,want 7", kfifo(7))
+	}
+	if kfifo(8) != 7 {
+		t.Fatalf("kfifo(8)=%v,want 7", kfifo(8))
+	}
+	if kfifo(9) != 15 {
+		t.Fatalf("kfifo(9)=%v,want 15", kfifo(9))
+	}
+}
+
+func TestGrow(t *testing.T) {
+	s := NewSet(10)
+
+	// s.Add(13)
+	// t.Fatalf("s.max %v", s.maxCap)
+
+	var maxVal = 1 << 12
+	for i := 0; i < maxVal; i++ {
+		s.Add(uint64(i))
+	}
+	for i := 0; i < maxVal; i++ {
+		if !s.Has(uint64(i)) {
+			t.Errorf("Grow failed at %d", i)
+		}
+	}
+}
+
+func TestConcurrentAccess(t *testing.T) {
+	s := NewSet(2000)
+	var wg sync.WaitGroup
+	for i := 0; i < 1000; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			s.Add(uint64(i))
+		}(i)
+	}
+	wg.Wait()
+
 }
 
 func TestClearAndCopy(t *testing.T) {
-	s := NewUint64Set(100)
+	s := NewSet(100)
 	s.Add(1)
 	s.Add(2)
 
@@ -189,8 +256,8 @@ func TestClearAndCopy(t *testing.T) {
 		t.Fatal("Clear failed")
 	}
 	t.Logf("clean:%v", s)
-	if s.ReCount() != 0 {
-		t.Fatalf("Clear did not reset count,%v", s.ReCount())
+	if v, ok := s.TakeMin(); v != 0 || ok {
+		t.Fatalf("Clear did not reset take min=%v,%v", v, ok)
 	}
 
 	// 确保副本不受影响
@@ -199,11 +266,11 @@ func TestClearAndCopy(t *testing.T) {
 	}
 }
 
-// ================== 集合运算测试 (函数版本) ==================
+// // ================== 集合运算测试 (函数版本) ==================
 
 func setupSets() (*BitSet, *BitSet) {
-	a := NewUint64Set(100)
-	b := NewUint64Set(100)
+	a := NewSet(100)
+	b := NewSet(100)
 	// A = {1, 2, 3, 4}
 	a.Add(1)
 	a.Add(2)
@@ -226,9 +293,6 @@ func TestFuncUnion(t *testing.T) {
 			t.Errorf("Union missing %d", v)
 		}
 	}
-	if s.ReCount() != len(expected) {
-		t.Errorf("Union count mismatch: got %d, want %d", s.ReCount(), len(expected))
-	}
 }
 
 func TestFuncIntersect(t *testing.T) {
@@ -239,9 +303,6 @@ func TestFuncIntersect(t *testing.T) {
 		if !s.Has(v) {
 			t.Errorf("Intersect missing %d", v)
 		}
-	}
-	if s.ReCount() != len(expected) {
-		t.Errorf("Intersect count mismatch: got %d, want %d", s.ReCount(), len(expected))
 	}
 }
 
@@ -261,15 +322,15 @@ func TestFuncDifference(t *testing.T) {
 
 func TestFuncSymmetricDifference(t *testing.T) {
 	a, b := setupSets()
-	s := SymmetricDifference(a, b)
+	s := DiffNot(a, b)
 	expected := []uint64{1, 2, 5, 6}
 	for _, v := range expected {
 		if !s.Has(v) {
-			t.Errorf("SymmetricDifference missing %d", v)
+			t.Errorf("DiffNot missing %d", v)
 		}
 	}
 	if s.Has(3) || s.Has(4) {
-		t.Error("SymmetricDifference contains common elements")
+		t.Error("DiffNot contains common elements")
 	}
 }
 
@@ -310,7 +371,7 @@ func TestMethodDifference(t *testing.T) {
 
 func TestMethodSymmetricDifference(t *testing.T) {
 	a, b := setupSets()
-	a.SymmetricDifference(b)
+	a.DiffNot(b)
 	expected := []uint64{1, 2, 5, 6}
 	for _, v := range expected {
 		if !a.Has(v) {
@@ -322,9 +383,9 @@ func TestMethodSymmetricDifference(t *testing.T) {
 // ================== 集合关系测试 ==================
 
 func TestIsSubset(t *testing.T) {
-	a := NewUint64Set(200)
-	b := NewUint64Set(100)
-	c := NewUint64Set(10)
+	a := NewSet(200)
+	b := NewSet(100)
+	c := NewSet(10)
 
 	a.Add(1)
 	a.Add(2)
@@ -351,8 +412,8 @@ func TestIsSubset(t *testing.T) {
 }
 
 func TestIsSuperset(t *testing.T) {
-	a := NewUint64Set(100)
-	b := NewUint64Set(100)
+	a := NewSet(100)
+	b := NewSet(100)
 
 	a.Add(1)
 	a.Add(2)
@@ -364,9 +425,9 @@ func TestIsSuperset(t *testing.T) {
 }
 
 func TestEqual(t *testing.T) {
-	a := NewUint64Set(100)
-	b := NewUint64Set(100)
-	c := NewUint64Set(100)
+	a := NewSet(100)
+	b := NewSet(100)
+	c := NewSet(100)
 
 	a.Add(1)
 	a.Add(2)
@@ -385,7 +446,7 @@ func TestEqual(t *testing.T) {
 // ================== 并发安全测试 ==================
 
 func TestConcurrentAddDelete(t *testing.T) {
-	s := NewUint64Set(10000)
+	s := NewSet(10000)
 	var wg sync.WaitGroup
 
 	// 并发添加 0 ~ 999
@@ -398,9 +459,9 @@ func TestConcurrentAddDelete(t *testing.T) {
 	}
 	wg.Wait()
 
-	if s.ReCount() != 1000 {
-		t.Errorf("After concurrent add, count = %d, want 1000", s.ReCount())
-	}
+	// if s.ReCount() != 1000 {
+	// 	t.Errorf("After concurrent add, count = %d, want 1000", s.ReCount())
+	// }
 
 	// 并发删除偶数，同时并发读取
 	for i := uint64(0); i < 1000; i++ {
@@ -408,7 +469,7 @@ func TestConcurrentAddDelete(t *testing.T) {
 		go func(val uint64) {
 			defer wg.Done()
 			if val%2 == 0 {
-				s.Delete(val)
+				s.Del(val)
 			} else {
 				_ = s.Has(val)
 			}
