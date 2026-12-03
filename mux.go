@@ -9,6 +9,8 @@ import (
 const (
 	muxShift = 6
 	muxMask  = 1<<muxShift - 1
+
+	DefaultCap = 1 << 8
 )
 
 func decodeIdxVal(val uint64) (idx, mod uint64) {
@@ -539,7 +541,7 @@ func (s *MuxSet) Complement(other *MuxSet) *MuxSet {
 func (s *MuxSet) recount() {
 	count := 0
 	for _, v := range s.data {
-		count += bits.OnesCount64(v & dataMask)
+		count += bits.OnesCount64(v)
 	}
 	s.num.Store(uint32(count))
 }
