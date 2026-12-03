@@ -198,10 +198,10 @@ func (s *MuxSet) updateMin(begin int) {
 		s.minVal = s.maxCap
 		return
 	}
-	if n == 1 {
-		s.minVal = s.maxVal
-		return
-	}
+	// if n == 1 {
+	// 	s.minVal = s.maxVal
+	// 	return
+	// }
 	for i := begin; i < int(s.lenData); i++ {
 		v := s.data[i]
 		if v != 0 {
@@ -228,10 +228,12 @@ func (s *MuxSet) updateMax(begin int) {
 		s.minVal = s.maxCap
 		return
 	}
-	if n == 1 {
-		s.maxVal = s.minVal
-		return
-	}
+	// notice: union等操作直接修改了data,data可能只剩1个元素，
+	// 但是该元素不知道是否是最大值，所以需要重新计算
+	// if n == 1 {
+	// 	s.maxVal = s.minVal
+	// 	return
+	// }
 	for i := begin; i >= 0; i-- {
 		v := s.data[i]
 		if v != 0 {
