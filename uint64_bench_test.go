@@ -192,8 +192,10 @@ func BenchmarkTakeMin_Best_BitSet(b *testing.B) {
 func BenchmarkTakeMin_Worse_BitSet(b *testing.B) {
 	var s sets.BitSet
 	s.Init(cap)
+	s.Add(cap - 3)
+	s.Add(cap - 2)
 	s.Add(cap - 1)
-
+	s.Add(cap)
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {

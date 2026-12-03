@@ -8,7 +8,7 @@ import (
 
 const (
 	MaxCap     = 1<<32 - 1 // 最大容量
-	DefaultCap = 1 << 16
+	DefaultCap = 1 << 8
 )
 
 const (

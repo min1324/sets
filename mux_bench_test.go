@@ -92,35 +92,6 @@ func BenchmarkMin_Best_MuxSet(b *testing.B) {
 	})
 }
 
-func BenchmarkMin_Mid_MuxSet(b *testing.B) {
-	var s sets.MuxSet
-	s.Init(cap)
-	s.Add(cap >> 1)
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			_, _ = s.Min()
-			s.Add(cap >> 1)
-		}
-	})
-}
-
-func BenchmarkMin_Worse_MuxSet(b *testing.B) {
-	var s sets.MuxSet
-	s.Init(cap)
-	s.Add(cap - 1)
-	s.Add(cap - 2)
-	s.Add(cap - 3)
-	s.Add(cap - 4)
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			_, _ = s.Min()
-			s.Add(cap - 4)
-		}
-	})
-}
-
 func BenchmarkMax_Empty_MuxSet(b *testing.B) {
 	var s sets.MuxSet
 	s.Init(cap)
@@ -147,32 +118,6 @@ func BenchmarkMax_Best_MuxSet(b *testing.B) {
 	})
 }
 
-func BenchmarkMax_Mid_MuxSet(b *testing.B) {
-	var s sets.MuxSet
-	s.Init(cap)
-	s.Add(cap >> 1)
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			_, _ = s.Max()
-			s.Add(cap >> 1)
-		}
-	})
-}
-
-func BenchmarkMax_Worse_MuxSet(b *testing.B) {
-	var s sets.MuxSet
-	s.Init(cap)
-	s.Add(1)
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			_, _ = s.Max()
-			s.Add(1)
-		}
-	})
-}
-
 func BenchmarkTakeMin_MuxSet(b *testing.B) {
 	var s sets.MuxSet
 	s.Init(cap)
@@ -190,12 +135,13 @@ func BenchmarkTakeMin_MuxSet(b *testing.B) {
 func BenchmarkTakeMin_Best_MuxSet(b *testing.B) {
 	var s sets.MuxSet
 	s.Init(cap)
-	s.Add(1)
+	s.Add(cap)
+	s.Add(cap - 1)
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.TakeMin()
-			s.Add(1)
+			s.Add(cap)
 		}
 	})
 }
@@ -203,7 +149,10 @@ func BenchmarkTakeMin_Best_MuxSet(b *testing.B) {
 func BenchmarkTakeMin_Worse_MuxSet(b *testing.B) {
 	var s sets.MuxSet
 	s.Init(cap)
+	s.Add(cap - 3)
+	s.Add(cap - 2)
 	s.Add(cap - 1)
+	s.Add(cap)
 
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
@@ -224,6 +173,7 @@ func BenchmarkTakeMax_MuxSet(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.TakeMax()
+			s.Add(1)
 		}
 	})
 }
@@ -237,7 +187,7 @@ func BenchmarkCopy_MuxSet(b *testing.B) {
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_ = s.Copy()
+			_ = s.Clone()
 		}
 	})
 }
@@ -251,7 +201,7 @@ func BenchmarkClean_MuxSet(b *testing.B) {
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			s.Clean()
+			s.Clear()
 		}
 	})
 }

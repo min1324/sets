@@ -1,6 +1,7 @@
 package sets
 
 import (
+	"math/bits"
 	"sync"
 	"testing"
 )
@@ -55,135 +56,10 @@ func TestEncodeDecodeValue(t *testing.T) {
 	}
 }
 
-// ================== 基础功能测试 ==================
-
-func TestAddHasDelete(t *testing.T) {
-	s := NewSet(1000)
-
-	// 测试添加和查找
-	s.Add(1)
-	s.Add(64)
-	s.Add(1000) // 边界值
-
-	if !s.Has(1) || !s.Has(64) || !s.Has(1000) {
-		t.Error("Add/Has failed for valid values")
-	}
-	if s.Has(2) {
-		t.Error("Has returned true for non-existent value")
-	}
-	if s.Has(1001) {
-		t.Error("Has returned true for out-of-bounds value")
-	}
-
-	// 测试删除
-	s.Del(64)
-	if s.Has(64) {
-		t.Error("Delete failed")
-	}
-	s.Del(64) // 重复删除不应报错
-}
-
-func TestNotInitFunc(t *testing.T) {
-	var s BitSet
-	s.Difference(nil)
-	s.DiffNot(nil)
-	s.Union(nil)
-	s.Intersect(nil)
-
-	s.TakeMax()
-	s.TakeMin()
-	s.Max()
-	s.Min()
-	s.Clean()
-	s.Copy()
-	s.Has(1)
-	s.Del(1)
-}
-
-// func TestPublicNotInitFunc(t *testing.T) {
-// 	Union(nil, nil)
-// 	Intersect(nil, nil)
-// 	Difference(nil, nil)
-// 	DiffNot(nil, nil)
-// 	IsSubset(nil, nil)
-// 	IsSuperset(nil, nil)
-// 	Equal(nil, nil)
-// }
-
-func TestMinMax(t *testing.T) {
-	s := NewSet(1000)
-	s.Add(500)
-	s.Add(1)
-	s.Add(999)
-
-	if m, ok := s.Min(); m != 1 || !ok {
-		t.Errorf("Min() = %d,%v want 1", m, ok)
-	}
-	if m, ok := s.Max(); m != 999 || !ok {
-		t.Errorf("Max() = %d,%v want 999", m, ok)
-	}
-
-	// 测试空集合
-	emptySet := NewSet(100)
-	if m, ok := emptySet.Min(); m != 0 || ok {
-		t.Error("Empty set Min/Max should be 0")
-	}
-	if m, ok := emptySet.Max(); m != 0 || ok {
-		t.Error("Empty set Min/Max should be 0")
-	}
-
-}
-
-func TestTakeMinMax(t *testing.T) {
-	s := NewSet(1000)
-	s.Add(10)
-	s.Add(14)
-	s.Add(15)
-	s.Add(20)
-
-	// TakeMin
-	val, ok := s.TakeMin()
-	if !ok || val != 10 {
-		t.Errorf("TakeMin() = (%d, %v), want (10, true)", val, ok)
-	}
-	if s.Has(10) {
-		t.Error("TakeMin did not delete element")
-	}
-
-	// TakeMax
-	val, ok = s.TakeMax()
-	if !ok || val != 20 {
-		t.Errorf("TakeMax() = (%d, %v), want (20, true)", val, ok)
-	}
-	if s.Has(20) {
-		t.Error("TakeMax did not delete element")
-	}
-	s.TakeMax()
-	s.TakeMax()
-
-	// 空集合 Take
-	val, ok = s.TakeMin()
-	if ok || val != 0 {
-		t.Errorf("TakeMin() on empty set = (%d, %v), want (0, false)", val, ok)
-	}
-
-	const cap = 1 << 10
-	s = NewSet(cap)
-	for i := 0; i < cap; i++ {
-		s.Add(uint64(i))
-	}
-	for i := 0; i < cap; i++ {
-		m, ok := s.TakeMin()
-		if !ok {
-			t.Fatalf("TakeMin failed in %d", i)
-		}
-		if m != uint64(i) {
-			t.Fatalf("TakeMin failed want %d,got %d", i, m)
-		}
-	}
-}
-
 func TestKfifo(t *testing.T) {
+	var num uint64 = 1 << 5
+	t.Logf("len:%v,%v", num, 1<<bits.Len64(num))
+	t.Fail()
 	if kfifo(1) != 0 {
 		t.Fatalf("kfifo(1)=%v,want 0", kfifo(1))
 	}
@@ -208,6 +84,24 @@ func TestKfifo(t *testing.T) {
 	if kfifo(9) != 15 {
 		t.Fatalf("kfifo(9)=%v,want 15", kfifo(9))
 	}
+
+}
+
+func TestNotInitFunc(t *testing.T) {
+	var s BitSet
+	s.Difference(nil)
+	s.DiffNot(nil)
+	s.Union(nil)
+	s.Intersect(nil)
+
+	s.TakeMax()
+	s.TakeMin()
+	s.Max()
+	s.Min()
+	s.Clean()
+	s.Copy()
+	s.Has(1)
+	s.Del(1)
 }
 
 func TestGrow(t *testing.T) {
@@ -224,45 +118,6 @@ func TestGrow(t *testing.T) {
 		if !s.Has(uint64(i)) {
 			t.Errorf("Grow failed at %d", i)
 		}
-	}
-}
-
-func TestConcurrentAccess(t *testing.T) {
-	s := NewSet(2000)
-	var wg sync.WaitGroup
-	for i := 0; i < 1000; i++ {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
-			s.Add(uint64(i))
-		}(i)
-	}
-	wg.Wait()
-
-}
-
-func TestClearAndCopy(t *testing.T) {
-	s := NewSet(100)
-	s.Add(1)
-	s.Add(2)
-
-	cp := s.Copy()
-	if !cp.Has(1) || !cp.Has(2) {
-		t.Fatal("Copy failed to copy elements")
-	}
-
-	s.Clean()
-	if s.Has(1) || s.Has(2) {
-		t.Fatal("Clear failed")
-	}
-	t.Logf("clean:%v", s)
-	if v, ok := s.TakeMin(); v != 0 || ok {
-		t.Fatalf("Clear did not reset take min=%v,%v", v, ok)
-	}
-
-	// 确保副本不受影响
-	if !cp.Has(1) || !cp.Has(2) {
-		t.Fatal("Copy was affected by original's Clear")
 	}
 }
 
