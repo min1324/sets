@@ -403,7 +403,8 @@ func (s *MuxSet) Clear() {
 	s.initInLock(s.maxCap)
 }
 
-// Union 并集,将 other 合并到 set 中,返回 set.
+// Union 并集
+// 将 other 合并到 set 中,返回 set.
 func (s *MuxSet) Union(other *MuxSet) *MuxSet {
 	if other == nil || other.Empty() || other == s {
 		// s集并空集，或者并自身，则直接返回
@@ -433,7 +434,8 @@ func (s *MuxSet) Union(other *MuxSet) *MuxSet {
 	return s
 }
 
-// Intersection 交集,将 other 和 set 交集存到 set 中,返回 set.
+// Intersection 交集
+// 将 set 和 other 共有的元素存到 set 中,返回 set.
 func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 	if other == nil || other.Empty() {
 		// s集与空集求交集，则直接清空s集
@@ -474,7 +476,8 @@ func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 	return s
 }
 
-// Difference 差集,将 other 从 set 中删除,返回 set.
+// Difference 差集
+// 从 set 中删除包含 other 中有的元素,返回 set.
 func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
 	if other == nil || other.Empty() || s.Empty() || s.isNotInit() {
 		// s集与空集求差集，或者s集是空集，直接返回
@@ -507,8 +510,8 @@ func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
 	return s
 }
 
-// Complement 对称差集,将 other 和 set 中同时有的元素删除,
-// 存入 set 中，返回 set.
+// Complement 补集
+// set 与 other 的补集，将other并入set中,同时删除共有部分
 func (s *MuxSet) Complement(other *MuxSet) *MuxSet {
 	if other == nil || other.Empty() {
 		// s集与空集求补集，则直接返回
@@ -550,16 +553,23 @@ func (s *MuxSet) recount() {
 	s.num.Store(uint32(count))
 }
 
-// IsSubset 判断 other 是否是 set 的子集
+// IsSubset 判断 set 是否是 other 的子集
 func (s *MuxSet) IsSubset(other *MuxSet) bool {
+	// a是b的超集，则b是a的子集
+	return other.IsSuperset(s)
+}
+
+// IsSuperset 判断 set 是 other 的超集
+func (s *MuxSet) IsSuperset(other *MuxSet) bool {
+	// set 是 other 的超集，则 other 是 set 的子集
 	if other == nil || other.Empty() || other == s {
 		// 空集是任何集合的子集，自身也是自身的子集
 		return true
 	}
 	if s.Empty() || s.isNotInit() {
-		// s集为空，other不为空，则不是子集
+		// s集为空，other不为空，则set不是other的超集
 		//
-		// 前面已经判断过，可以不用再判断了
+		// 前面已经判断过other为空集，可以不用再判断了
 		// if other.Empty() {
 		// 	return true
 		// }
@@ -589,12 +599,7 @@ func (s *MuxSet) IsSubset(other *MuxSet) bool {
 		}
 	}
 	return true
-}
 
-// IsSuperset 判断 other 是否是 set 的超集
-func (s *MuxSet) IsSuperset(other *MuxSet) bool {
-	// a是b的超集，则b是a的子集
-	return other.IsSubset(s)
 }
 
 // Equal 判断两个集合是否相等
