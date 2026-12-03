@@ -150,7 +150,9 @@ func (s *MuxSet) expandInLock(val uint64) {
 		oldData := s.data
 		s.data = make([]uint64, idx+1)
 		s.lenData = idx + 1
-		copy(s.data, oldData)
+		if s.num.Load() > 0 { // 防止空数组拷贝
+			copy(s.data, oldData)
+		}
 	}
 	s.maxCap = val
 }
@@ -448,6 +450,11 @@ func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 		// s集与自身求交集，或者s集是空集，则直接返回
 		return s
 	}
+	// 如果 s 与 other 没有交集，则直接清空 s
+	if s.maxVal < other.minVal || s.minVal > other.maxVal {
+		s.Clear()
+		return s
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// 如果 other 为 nil，则清空当前集合
@@ -488,6 +495,10 @@ func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
 	if other == s {
 		// s集与自身求差集，则直接清空s集
 		s.Clear()
+		return s
+	}
+	// 如果 s 与 other 没有交集，则直接返回
+	if s.maxVal < other.minVal || s.minVal > other.maxVal {
 		return s
 	}
 	s.mu.Lock()
@@ -653,4 +664,85 @@ func (s *MuxSet) Equal(other *MuxSet) bool {
 		}
 	}
 	return true
+}
+
+func Union(a, b *MuxSet) *MuxSet {
+	if b == nil || b.Empty() || b == a {
+		// a集并空集，或者并自身，则直接返回
+		return a.Clone()
+	}
+	if a == nil || a.Empty() {
+		// a集为空，b不为空，则直接返回b
+		return b.Clone()
+	}
+	return a.Clone().Union(b)
+}
+
+func Intersection(a, b *MuxSet) *MuxSet {
+	if b == nil || b.Empty() {
+		// a集与空集求交集，则直接返回空集
+		var c MuxSet
+		if a != nil {
+			c.Init(a.maxCap)
+		}
+		return &c
+	}
+	if b == a || a.Empty() {
+		// a集与自身求交集返回自身a，或者a集是空集直接返回a空集
+		return a.Clone()
+	}
+	// 快速判断，如果最大值和最小值不相交，则交集为空集
+	if a.maxVal < b.minVal || a.minVal > b.maxVal {
+		var c MuxSet
+		c.Init(a.maxCap)
+		return &c
+	}
+	return a.Clone().Intersection(b)
+}
+
+func Difference(a, b *MuxSet) *MuxSet {
+	if b == nil || b.Empty() || a.Empty() {
+		// b集与空集求差集，或者b集是空集，直接返回a集
+		if a == nil || a.Empty() {
+			// a==b==nil，则返回空集
+			var c MuxSet
+			if a != nil {
+				c.Init(a.maxCap)
+			}
+			return &c
+		}
+		return a.Clone()
+	}
+	if b == a {
+		// a集与自身求差集，则直接清空a集
+		var c MuxSet
+		c.Init(a.maxCap)
+		return &c
+	}
+	// 快速判断，如果没有交集,直接返回a集
+	if a.maxVal < b.minVal || a.minVal > b.maxVal {
+		return a.Clone()
+	}
+	return a.Clone().Difference(b)
+}
+
+func Complement(a, b *MuxSet) *MuxSet {
+	if b == nil || b.Empty() {
+		// a集与空集求补集，则直接返回a集
+		if a == nil || a.Empty() {
+			var c MuxSet
+			if a != nil {
+				c.Init(a.maxCap)
+			}
+			return &c
+		}
+		return a.Clone()
+	}
+	if b == a {
+		// a集与自身求补集，则直接返回空集
+		var c MuxSet
+		c.Init(a.maxCap)
+		return &c
+	}
+	return a.Clone().Union(b)
 }

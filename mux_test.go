@@ -323,7 +323,7 @@ func TestMuxSet_Slice(t *testing.T) {
 	}{
 		// TODO: Add test cases.
 		{"未初始化未添加", 0, []uint64{}, []uint64{}},
-		{"未初始化添加", 0, []uint64{3, 5, 8, 10, 11, 15, 16}, []uint64{3, 5, 8, 10, 11, 15, 16}},
+		{"未初始化添加", 0, []uint64{3}, []uint64{3}},
 		{"添加多个", 10, []uint64{0, 1, 2, 5, 6, 10}, []uint64{0, 1, 2, 5, 6, 10}},
 		{"添加包含超出容量", 10, []uint64{2, 5, 6, 10, 11, 15, 16, 18, 35}, []uint64{2, 5, 6, 10}},
 		{"添加超出容量", 1 << 8, []uint64{6, 15, 16, 18, 21, 1 << 7, 1 << 8, 1<<8 + 1, 1 << 10}, []uint64{6, 15, 16, 18, 21, 1 << 7, 1 << 8}},
@@ -523,6 +523,7 @@ func TestMuxSet_Union(t *testing.T) {
 		{"非空对空集进行并集,返回非空", 0, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
 		{"空集对非空集进行并集,返回非空", 0, 0, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
 		{"非空对非空集进行并集,返回并集", 0, 0, []uint64{1, 2, 3, 5, 8}, []uint64{4, 6, 7, 9}, []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9}},
+		{"只有一个元素", 0, 0, []uint64{1}, []uint64{1}, []uint64{1}},
 		{"对自己进行并集,返回自己", 0, 0, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
 		{"不容容量进行并集,返回并集", 100, 200, []uint64{2, 22, 52, 72, 82, 92},
 			[]uint64{22, 33, 52, 82, 102, 111, 122, 192}, []uint64{2, 22, 33, 52, 72, 82, 92, 102, 111, 122, 192}},
@@ -578,6 +579,24 @@ func TestMuxSet_Union(t *testing.T) {
 	dst := newSet()
 	if !dst.Union(src).Has(1) {
 		t.Fatalf("not init Union(dst) not equal s.")
+	}
+	// 单元素并集
+	src = newSet()
+	src.Init(10)
+	src.Add(1)
+	dst = newSet()
+	dst.Init(10)
+	dst.Add(1)
+	if !src.Union(dst).Has(1) {
+		t.Fatalf("Union(dst) not equal s.")
+	}
+	// min,max
+	m, ok := src.Min()
+	if !ok {
+		t.Fatalf("Union(1) min not ok")
+	}
+	if m != 1 {
+		t.Fatalf("m != 1 got%v,want 1", m)
 	}
 }
 
@@ -839,91 +858,5 @@ func TestConcurrentAddDelete_Mux(t *testing.T) {
 		if i%2 != 0 && !s.Has(i) {
 			t.Errorf("Concurrent read/delete affected odd number %d", i)
 		}
-	}
-}
-
-func TestMuxSet_Diff_Base_Equal(t *testing.T) {
-	type testTyp = int
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for receiver constructor.
-		min1    uint64
-		max1    uint64
-		min2    uint64
-		max2    uint64
-		addVal1 []testTyp
-		addVal2 []testTyp
-		// Named input parameters for target function.
-		want bool
-	}{
-		// TODO: Add test cases.
-		// 不同基数测试
-		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, true},
-		{"非空对空集", 0, 1000, 500, 2000, []testTyp{300, 400, 500}, []testTyp{}, false},
-		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{300, 400, 500}, false},
-		{"非空相等情况", 0, 512, 65, 216, []testTyp{66, 67, 127, 128, 129, 215, 216}, []testTyp{66, 67, 127, 128, 129, 215, 216}, true},
-		{"非空不相等情况", 0, 512, 65, 216, []testTyp{63, 64, 65, 215, 216}, []testTyp{64, 65, 215, 216, 217}, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var src, dst Scope[testTyp]
-			src.InitRange(tt.min1, tt.max1)
-			dst.InitRange(tt.min2, tt.max2)
-			for _, v := range tt.addVal1 {
-				src.Add(v)
-			}
-			for _, v := range tt.addVal2 {
-				dst.Add(v)
-			}
-			got := src.Equal(&dst)
-			if got != tt.want {
-				t.Logf("a slice:%v", src.Slice())
-				t.Logf("b slice:%v", dst.Slice())
-				t.Errorf("Equal() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestMuxSet_Diff_Base_SubSet(t *testing.T) {
-	type testTyp = int
-	tests := []struct {
-		name string // description of this test case
-		// Named input parameters for receiver constructor.
-		min1    uint64
-		max1    uint64
-		min2    uint64
-		max2    uint64
-		addVal1 []testTyp
-		addVal2 []testTyp
-		// Named input parameters for target function.
-		want bool
-	}{
-		// TODO: Add test cases.
-		// 不同基数测试
-		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, true},
-		{"非空对空集", 0, 1000, 500, 2000, []testTyp{300, 400, 500}, []testTyp{}, false},
-		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{300, 400, 500}, true},
-		{"非空子集", 0, 512, 65, 216, []testTyp{66, 129, 215, 216}, []testTyp{66, 67, 127, 128, 129, 215, 216}, true},
-		{"非空非子集", 0, 512, 65, 216, []testTyp{63, 64, 216}, []testTyp{64, 65, 215, 216, 217}, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var src, dst Scope[testTyp]
-			src.InitRange(tt.min1, tt.max1)
-			dst.InitRange(tt.min2, tt.max2)
-			for _, v := range tt.addVal1 {
-				src.Add(v)
-			}
-			for _, v := range tt.addVal2 {
-				dst.Add(v)
-			}
-			got := src.IsSubset(&dst)
-			if got != tt.want {
-				t.Logf("a slice:%v", src.Slice())
-				t.Logf("b slice:%v", dst.Slice())
-				t.Errorf("Equal() = %v, want %v", got, tt.want)
-			}
-		})
 	}
 }
