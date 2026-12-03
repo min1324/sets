@@ -1,0 +1,291 @@
+package sets
+
+import (
+	"math/bits"
+	"sync"
+
+	"golang.org/x/exp/constraints"
+)
+
+// Scope 是一个给定范围内的整数集合，它使用MuxSet来存储数据。
+// 它提供了Add、Has、Remove、Min、Max、TakeMin、TakeMax、Len、Cap、Empty和Clone等方法来操作集合。
+type Scope[T constraints.Integer] struct {
+	_    *[0]T
+	once sync.Once // 用于初始化
+	min  uint64    // min最小值
+	max  uint64    // max最大值
+	base uint64    // base为小于等于min的最小64倍数
+	set  MuxSet    // 存储数据
+}
+
+func caculateBase(val uint64) uint64 {
+	// 向下取整到最近的64倍数。
+	return val &^ 63
+}
+
+// val - base，结果存入set中
+func subBase[T constraints.Integer](val T, base uint64) (sv uint64) {
+	return uint64(val) - base
+}
+
+// sv + base, sv是set中的值
+func addBase[T constraints.Integer](sv, base uint64) (val T) {
+	return (T)(sv + base)
+}
+
+// NewScope 创建一个给定范围内的整数集合。
+func NewScope[T constraints.Integer](min, max uint64) *Scope[T] {
+	var s Scope[T]
+	s.InitRange(min, max)
+	return &s
+}
+
+// InitRange 初始化一个给定范围内的整数集合。
+func (s *Scope[T]) InitRange(min, max uint64) {
+	s.once.Do(func() {
+		if min >= max {
+			max, min = min, max
+		}
+		if max == min {
+			max = DefaultCap + min
+		}
+		s.min = min
+		s.max = max
+		s.base = caculateBase(min)
+		s.set.Init(max - s.base)
+	})
+}
+
+func (s *Scope[T]) Init(cap uint64) {
+	s.InitRange(0, cap)
+}
+
+// Add 向集合中添加一个值。如果值是否在范围内。
+// 如果未初始化，自动初始化，范围为：[0,max(1 << bits.Len64(val),DefaultCap)]
+func (s *Scope[T]) Add(val T) bool {
+	if s.max == 0 {
+		s.Init(uint64(max(1<<bits.Len64(uint64(val)), DefaultCap)))
+	}
+	return s.set.Add(subBase(val, s.base))
+}
+
+func (s *Scope[T]) Has(val T) bool {
+	return s.set.Has(subBase(val, s.base))
+}
+
+func (s *Scope[T]) Remove(val T) bool {
+	return s.set.Remove(subBase(val, s.base))
+}
+
+func (s *Scope[T]) Min() (val T, loaded bool) {
+	min, loaded := s.set.Min()
+	return addBase[T](min, s.base), loaded
+}
+
+func (s *Scope[T]) Max() (val T, loaded bool) {
+	max, loaded := s.set.Max()
+	return addBase[T](max, s.base), loaded
+}
+
+func (s *Scope[T]) TakeMin() (val T, loaded bool) {
+	min, loaded := s.set.TakeMin()
+	return addBase[T](min, s.base), loaded
+}
+
+func (s *Scope[T]) TakeMax() (val T, loaded bool) {
+	max, loaded := s.set.TakeMax()
+	return addBase[T](max, s.base), loaded
+}
+
+func (s *Scope[T]) Len() int {
+	return s.set.Len()
+}
+
+// Cap 获取集合容量
+func (s *Scope[T]) Cap() int {
+	return int(s.max - s.min)
+}
+
+// Empty 判断是否为空
+func (s *Scope[T]) Empty() bool {
+	return s.set.Empty()
+}
+
+func (s *Scope[T]) Clone() *Scope[T] {
+	var c Scope[T]
+	c.InitRange(s.min, s.max)
+	c.set.Union(&s.set)
+	return &c
+}
+
+func (s *Scope[T]) Slice() []T {
+	base := s.base
+	arr := s.set.Slice()
+	var result = make([]T, len(arr))
+	for i := range arr {
+		result[i] = addBase[T](arr[i], base)
+	}
+	return result
+}
+
+func (s *Scope[T]) Clear() {
+	s.set.Clear()
+}
+
+func (s *Scope[T]) Equal(other *Scope[T]) bool {
+	if other == nil || other.Empty() || other == s {
+		// ohter 为空集,或者 s 和 other 是同一个集合
+		if s.Empty() || other == s {
+			// s也为空集，或者 s 和 other 是同一个集合,则相等
+			return true
+		}
+		// s不为空集，则不相等
+		return false
+	}
+	// other不为空集，s为空集，则不相等
+	if s.Empty() {
+		return false
+	}
+	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
+	if addBase[uint64](s.set.maxVal, s.base) != addBase[uint64](other.set.maxVal, other.base) ||
+		addBase[uint64](s.set.minVal, s.base) != addBase[uint64](other.set.minVal, other.base) {
+		return false
+	}
+	if s.Len() != other.Len() {
+		return false
+	}
+	if s.base == other.base {
+		// 如果基数相同，则直接判断
+		return s.set.Equal(&other.set)
+	}
+	// 如果基数不同，则转成相同基数
+	a, b := s.Slice(), other.Slice()
+	minLen := min(len(a), len(b))
+	for i := 0; i < minLen; i++ {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	if len(a) == len(b) {
+		return true
+	}
+	return false
+}
+
+// IsSubset 判断 set 是否是 other 的子集
+func (s *Scope[T]) IsSubset(other *Scope[T]) bool {
+	return other.IsSuperset(s)
+}
+
+// IsSuperset 判断 set 是 other 的超集
+func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
+	if other == nil || other.Empty() || other == s {
+		// 空集是任何集合的子集，自身也是自身的子集
+		return true
+	}
+	if s.Empty() {
+		// s集为空，other不为空，则不是子集
+		//
+		// 前面已经判断过，可以不用再判断了
+		// if other.Empty() {
+		// 	return true
+		// }
+		return false
+	}
+	if addBase[uint64](s.set.maxVal, s.base) < addBase[uint64](other.set.maxVal, other.base) ||
+		addBase[uint64](s.set.minVal, s.base) > addBase[uint64](other.set.minVal, other.base) {
+		return false
+	}
+	if s.Len() < other.Len() {
+		return false
+	}
+	if s.base == other.base {
+		return s.set.IsSuperset(&other.set)
+	}
+	// 如果基数不同，则转成相同基数
+	var m = make(map[T]struct{})
+	s.set.Range(func(u uint64) bool {
+		m[addBase[T](u, s.base)] = struct{}{}
+		return true
+	})
+	var allExists bool = true
+	other.set.Range(func(u uint64) bool {
+		if _, ok := m[addBase[T](u, other.base)]; !ok {
+			allExists = false
+			return false
+		}
+		return true
+	})
+	return allExists
+}
+
+// 如果修改了基数，并发访问会出错，所以只能进行同基数操作
+
+// Union 并集
+func (s *Scope[T]) Union(other *Scope[T]) *Scope[T] {
+	if other == nil || other.Empty() || other == s {
+		// b集并空集，或者并自身，则直接返回
+		return s
+	}
+	// 同基数集合并
+	if s.base != other.base {
+		panic("Scope[T] Union: base is not equal")
+	}
+	s.set.Union(&other.set)
+	return s
+}
+
+// Intersection 交集
+func (s *Scope[T]) Intersection(other *Scope[T]) *Scope[T] {
+	if other == nil || other.Empty() {
+		// b集与空集求交集，则直接清空b集
+		s.Clear()
+		return s
+	}
+	if other == s || s.Empty() {
+		// b集与自身求交集，或者b集是空集，则直接返回
+		return s
+	}
+	if s.base != other.base {
+		panic("Scope[T] Intersection: base is not equal")
+	}
+	s.set.Intersection(&other.set)
+	return s
+}
+
+// Difference 差集
+func (s *Scope[T]) Difference(other *Scope[T]) *Scope[T] {
+	if other == nil || other.Empty() || s.Empty() {
+		// s集与空集求差集，或者s集是空集，直接返回
+		return s
+	}
+	if other == s {
+		// s集与自身求差集，则直接清空s集
+		s.Clear()
+		return s
+	}
+	// 同基数集直接求差集
+	if s.base != other.base {
+		panic("Scope[T] Difference: base is not equal")
+	}
+	s.set.Difference(&other.set)
+	return s
+}
+
+// Complement 对称差集
+func (s *Scope[T]) Complement(other *Scope[T]) *Scope[T] {
+	if other == nil || other.Empty() {
+		// s集与空集求补集，则直接返回
+		return s
+	}
+	if other == s {
+		// s集与自身求补集，则直接清空s集
+		s.Clear()
+		return s
+	}
+	if s.base != other.base {
+		panic("Scope[T] Complement: base is not equal")
+	}
+	s.set.Complement(&other.set)
+	return s
+}
