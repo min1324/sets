@@ -10,14 +10,15 @@ const (
 	muxShift = 6
 	muxMask  = 1<<muxShift - 1
 
-	DefaultCap = 1 << 8
+	DefaultCap = 1 << 8  // 默认容量
+	MaxCap     = 1 << 32 // 最大容量
 )
 
-func decodeIdxVal(val uint64) (idx, mod uint64) {
+func decodeIdxMod(val uint64) (idx, mod uint64) {
 	return val >> muxShift, val & muxMask
 }
 
-func encodeIdxVal(idx, mod uint64) (val uint64) {
+func encodeIdxMod(idx, mod uint64) (val uint64) {
 	return (idx << muxShift) | mod
 }
 
@@ -64,6 +65,9 @@ func (s *MuxSet) initInLock(cap uint64) {
 	if cap < 1 {
 		cap = DefaultCap
 	}
+	if cap > MaxCap {
+		cap = MaxCap
+	}
 	lenData := cap>>muxShift + 1
 	s.num.Store(0)
 	s.maxVal = 0
@@ -84,7 +88,7 @@ func (s *MuxSet) Has(val uint64) bool {
 	if s.Empty() {
 		return false
 	}
-	idx, mod := decodeIdxVal(val)
+	idx, mod := decodeIdxMod(val)
 	if s.idxOverFlow(idx) {
 		return false
 	}
@@ -116,7 +120,7 @@ func (s *MuxSet) Add(val uint64) bool {
 		s.expandInLock(val)
 	}
 
-	idx, mod := decodeIdxVal(val)
+	idx, mod := decodeIdxMod(val)
 	if s.data[idx]&(1<<mod) != 0 {
 		return true
 	}
@@ -141,7 +145,7 @@ func (s *MuxSet) expandInLock(val uint64) {
 		return
 	}
 	// expand
-	idx, _ := decodeIdxVal(val)
+	idx, _ := decodeIdxMod(val)
 	if s.idxOverFlow(idx) {
 		oldData := s.data
 		s.data = make([]uint64, idx+1)
@@ -161,7 +165,7 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 	if s.Empty() || s.data == nil {
 		return false
 	}
-	idx, mod := decodeIdxVal(val)
+	idx, mod := decodeIdxMod(val)
 	if s.idxOverFlow(idx) {
 		return false
 	}
@@ -201,7 +205,7 @@ func (s *MuxSet) updateMin(begin int) {
 	for i := begin; i < int(s.lenData); i++ {
 		v := s.data[i]
 		if v != 0 {
-			s.minVal = encodeIdxVal(uint64(i), uint64(bits.TrailingZeros64(v)))
+			s.minVal = encodeIdxMod(uint64(i), uint64(bits.TrailingZeros64(v)))
 			return
 		}
 	}
@@ -231,7 +235,7 @@ func (s *MuxSet) updateMax(begin int) {
 	for i := begin; i >= 0; i-- {
 		v := s.data[i]
 		if v != 0 {
-			s.maxVal = encodeIdxVal(uint64(i), uint64(63-bits.LeadingZeros64(v)))
+			s.maxVal = encodeIdxMod(uint64(i), uint64(63-bits.LeadingZeros64(v)))
 			return
 		}
 	}
@@ -274,7 +278,7 @@ func (s *MuxSet) TakeMin() (val uint64, loaded bool) {
 	}
 	s.num.Add(^uint32(0))
 	val = s.minVal
-	idx, mod := decodeIdxVal(val)
+	idx, mod := decodeIdxMod(val)
 	s.data[idx] &^= (1 << mod)
 
 	// 更新最小值
@@ -295,7 +299,7 @@ func (s *MuxSet) TakeMax() (val uint64, loaded bool) {
 	// 先减少数量,提高Empty并发性能
 	s.num.Add(^uint32(0))
 	val = s.maxVal
-	idx, mod := decodeIdxVal(val)
+	idx, mod := decodeIdxMod(val)
 	s.data[idx] &^= (1 << mod)
 
 	// 更新最大值
@@ -354,7 +358,7 @@ func (s *MuxSet) Range(f func(uint64) bool) {
 		for item != 0 {
 			lowBit := item & (^(item - 1))
 			mod := uint64(bits.TrailingZeros64(lowBit))
-			num := encodeIdxVal(uint64(i), mod)
+			num := encodeIdxMod(uint64(i), mod)
 			if !f(num) {
 				return
 			}
@@ -378,7 +382,7 @@ func (s *MuxSet) Slice() []uint64 {
 		for item != 0 {
 			lowBit := item & (^(item - 1))
 			mod := uint64(bits.TrailingZeros64(lowBit))
-			num := encodeIdxVal(uint64(i), mod)
+			num := encodeIdxMod(uint64(i), mod)
 			res = append(res, num)
 			item &= (item - 1)
 		}
