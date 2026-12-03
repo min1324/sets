@@ -224,7 +224,7 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 // Union 并集
 func (s *Scope[T]) Union(other *Scope[T]) *Scope[T] {
 	if other == nil || other.Empty() || other == s {
-		// b集并空集，或者并自身，则直接返回
+		// s集并空集，或者并自身，则直接返回
 		return s
 	}
 	// 同基数集合并
@@ -232,19 +232,28 @@ func (s *Scope[T]) Union(other *Scope[T]) *Scope[T] {
 		panic("Scope[T] Union: base is not equal")
 	}
 	s.set.Union(&other.set)
+	s.max = max(s.max, other.max)
+	s.min = min(s.min, other.min)
 	return s
 }
 
 // Intersection 交集
 func (s *Scope[T]) Intersection(other *Scope[T]) *Scope[T] {
 	if other == nil || other.Empty() {
-		// b集与空集求交集，则直接清空b集
+		// s集与空集求交集，则直接清空s集
 		s.Clear()
 		return s
 	}
 	if other == s || s.Empty() {
-		// b集与自身求交集，或者b集是空集，则直接返回
+		// s集与自身求交集，或者s集是空集，则直接返回
 		return s
+	}
+	// 快速判断a和b是否有交集,如果没有，则直接返回空集
+	if addBase[uint64](s.set.maxVal, s.base) < addBase[uint64](other.set.minVal, other.base) ||
+		addBase[uint64](s.set.minVal, s.base) > addBase[uint64](other.set.maxVal, other.base) {
+		var c Scope[T]
+		c.InitRange(s.min, s.max)
+		return &c
 	}
 	if s.base != other.base {
 		panic("Scope[T] Intersection: base is not equal")
@@ -262,6 +271,11 @@ func (s *Scope[T]) Difference(other *Scope[T]) *Scope[T] {
 	if other == s {
 		// s集与自身求差集，则直接清空s集
 		s.Clear()
+		return s
+	}
+	// 快速判断a和b是否有交集
+	if addBase[uint64](s.set.maxVal, s.base) < addBase[uint64](other.set.minVal, other.base) ||
+		addBase[uint64](s.set.minVal, s.base) > addBase[uint64](other.set.maxVal, other.base) {
 		return s
 	}
 	// 同基数集直接求差集
@@ -287,5 +301,224 @@ func (s *Scope[T]) Complement(other *Scope[T]) *Scope[T] {
 		panic("Scope[T] Complement: base is not equal")
 	}
 	s.set.Complement(&other.set)
+	s.max = max(s.max, other.max)
+	s.min = min(s.min, other.min)
 	return s
+}
+
+// 并集,a并b
+func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
+	if b == nil || b.Empty() || b == a {
+		// a集并空集，或者并自身，则直接返回
+		if a == nil || a.Empty() {
+			// a==b==nil，则返回空集
+			var c Scope[T]
+			if a != nil {
+				c.InitRange(a.min, a.max)
+			}
+			return &c
+		}
+		return a.Clone()
+	}
+	if a == nil || a.Empty() {
+		// a集为空，则直接返回b集
+		return b.Clone()
+	}
+	if a.base == b.base {
+		return a.Clone().Union(b)
+	}
+	// lock
+	a.set.mu.Lock()
+	b.set.mu.Lock()
+
+	// 基数不同，则转成相同基数
+	amin, amax := a.min, a.max
+	bmin, bmax := b.min, b.max
+	var c Scope[T]
+	c.InitRange(min(amin, bmin), max(amax, bmax))
+
+	// set中val是通过位运算 val>>6 得到索引的，
+	// 所以需要计算a和b的偏移量
+	// 由于base是64的倍数，所以直接右移6位即可
+	ashift := int((a.base - c.base) >> muxShift)
+	bshift := int((b.base - c.base) >> muxShift)
+	for i := range a.set.data {
+		c.set.data[i+ashift] = a.set.data[i]
+	}
+	for i := range b.set.data {
+		c.set.data[i+bshift] |= b.set.data[i]
+	}
+	// unlock
+	b.set.mu.Unlock()
+	a.set.mu.Unlock()
+
+	c.set.recount()
+	c.set.updateMax(int(c.set.lenData - 1))
+	c.set.updateMin(0)
+	return &c
+}
+
+// 交集,a交b
+// 返回值C集的取值范围为a的取值范围
+func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
+	if b == nil || b.Empty() {
+		// a集与空集求交集，则直接返回空集
+		var c Scope[T]
+		if a != nil {
+			c.InitRange(a.min, a.max)
+		}
+		return &c
+	}
+	if b == a || a.Empty() {
+		// a集与自身求交集返回自身a，或者a集是空集直接返回a空集
+		// TODO: 返回C集的取值范围是否需要修改成[min(a.min,b.min),max(a.max,b.max)]
+		return a.Clone()
+	}
+	if a.base == b.base {
+		return a.Clone().Union(b)
+	}
+
+	// 快速判断a和b是否有交集
+	if addBase[uint64](a.set.maxVal, a.base) < addBase[uint64](b.set.minVal, b.base) ||
+		addBase[uint64](a.set.minVal, a.base) > addBase[uint64](b.set.maxVal, b.base) {
+		var c Scope[T]
+		c.InitRange(a.min, a.max)
+		return &c
+	}
+	// 有交集，可以以a,b最小的为基数，进行交集计算
+	var minSet, maxSet *Scope[T] = a, b
+	if a.base > b.base {
+		minSet, maxSet = b, a
+	}
+
+	// lock
+	minSet.set.mu.Lock()
+	maxSet.set.mu.Lock()
+
+	var c Scope[T]
+	c.InitRange(minSet.min, minSet.max)
+	shift := int((maxSet.base - minSet.base) >> muxShift)
+	minLen := int(min(minSet.set.lenData, maxSet.set.lenData))
+	for i := 0; i < minLen; i++ {
+		c.set.data[i] = minSet.set.data[i] & maxSet.set.data[i+shift]
+	}
+	// unlock
+	maxSet.set.mu.Unlock()
+	minSet.set.mu.Unlock()
+
+	c.set.recount()
+	c.set.updateMax(int(c.set.lenData - 1))
+	c.set.updateMin(0)
+	return &c
+}
+
+func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
+	if b == nil || b.Empty() || a.Empty() {
+		// b集与空集求差集，或者b集是空集，直接返回a集
+		if a == nil || a.Empty() {
+			// a==b==nil，则返回空集
+			var c Scope[T]
+			if a != nil {
+				c.InitRange(a.min, a.max)
+			}
+			return &c
+		}
+		return a.Clone()
+	}
+	if b == a {
+		// a集与自身求差集，则直接清空a集
+		var c Scope[T]
+		c.InitRange(a.min, a.max)
+		return &c
+	}
+	// 同基数集直接求差集
+	if a.base == b.base {
+		return a.Clone().Difference(b)
+	}
+	// 快速判断，如果没有交集,直接返回a集
+	if addBase[uint64](a.set.maxVal, a.base) < addBase[uint64](b.set.minVal, b.base) ||
+		addBase[uint64](a.set.minVal, a.base) > addBase[uint64](b.set.maxVal, b.base) {
+		return a.Clone()
+	}
+	// 有交集
+	var c Scope[T]
+	c.InitRange(a.min, a.max)
+
+	// lock
+	a.set.mu.Lock()
+	b.set.mu.Lock()
+	copy(c.set.data, a.set.data)
+	if a.base > b.base {
+		shift := (a.base - b.base) >> muxShift
+		for i := shift; i < b.set.lenData; i++ {
+			c.set.data[i-shift] &^= b.set.data[i]
+		}
+	} else {
+		shift := (b.base - a.base) >> muxShift
+		for i := shift; i < a.set.lenData; i++ {
+			c.set.data[i] &^= b.set.data[i-shift]
+		}
+	}
+	// unlock
+	b.set.mu.Unlock()
+	a.set.mu.Unlock()
+
+	c.set.recount()
+	c.set.updateMax(int(c.set.lenData - 1))
+	c.set.updateMin(0)
+	return &c
+}
+
+// ComplementScope 对称差集
+func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
+	if b == nil || b.Empty() {
+		// a集与空集求补集，则直接返回
+		if a == nil || a.Empty() {
+			// a==b==nil，则返回空集
+			var c Scope[T]
+			if a != nil {
+				c.InitRange(a.min, a.max)
+			}
+			return &c
+		}
+		return a.Clone()
+	}
+	if b == a {
+		// a集与自身求补集，则直接返回空集
+		var c Scope[T]
+		c.InitRange(a.min, a.max)
+		return &c
+	}
+	if a.base == b.base {
+		return a.Clone().Union(b)
+	}
+	// lock
+	a.set.mu.Lock()
+	b.set.mu.Lock()
+
+	// 基数不同，则转成相同基数
+	amin, amax := a.min, a.max
+	bmin, bmax := b.min, b.max
+	var c Scope[T]
+	c.InitRange(min(amin, bmin), max(amax, bmax))
+
+	// set中val是通过位运算 val>>6 得到索引的，
+	// 所以需要计算a和b的偏移量
+	// 由于base是64的倍数，所以直接右移6位即可
+	ashift := int((a.base - c.base) >> muxShift)
+	bshift := int((b.base - c.base) >> muxShift)
+	for i := range a.set.data {
+		c.set.data[i+ashift] = a.set.data[i]
+	}
+	for i := range b.set.data {
+		c.set.data[i+bshift] ^= b.set.data[i]
+	}
+	// unlock
+	b.set.mu.Unlock()
+	a.set.mu.Unlock()
+
+	c.set.recount()
+	c.set.updateMax(int(c.set.lenData - 1))
+	c.set.updateMin(0)
+	return &c
 }
