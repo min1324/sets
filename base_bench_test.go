@@ -1,0 +1,196 @@
+package sets_test
+
+import (
+	"sets"
+	"testing"
+)
+
+// ================================================== mux ==================================================
+
+func newSet() *sets.Scope[uint64] {
+	var s sets.Scope[uint64]
+	return &s
+}
+
+func BenchmarkHas_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	for i := 0; i < cap>>1; i++ {
+		s.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		var i uint64
+		for pb.Next() {
+			_ = s.Has(i)
+			i++
+		}
+	})
+}
+
+func BenchmarkAdd_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		var i uint64
+		for pb.Next() {
+			_ = s.Add(i)
+			i++
+		}
+	})
+}
+
+func BenchmarkRemove_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	for i := 0; i < cap; i++ {
+		s.Add(uint64(i & cap))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		var i uint64
+		for pb.Next() {
+			_ = s.Remove(i)
+			i++
+		}
+	})
+}
+
+func BenchmarkMin_Empty_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	s.Add(1)
+	s.Remove(1)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, _ = s.Min()
+		}
+	})
+}
+
+func BenchmarkMin_Best_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	s.Add(1)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, _ = s.Min()
+		}
+	})
+}
+
+func BenchmarkMax_Empty_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	s.Add(1)
+	s.Remove(1)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, _ = s.Max()
+		}
+	})
+}
+
+func BenchmarkMax_Best_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	s.Add(cap - 1)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, _ = s.Max()
+		}
+	})
+}
+
+func BenchmarkTakeMin_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	for i := 0; i < cap; i++ {
+		s.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, _ = s.TakeMin()
+		}
+	})
+}
+
+func BenchmarkTakeMin_Best_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	s.Add(cap)
+	s.Add(cap - 1)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, _ = s.TakeMin()
+			s.Add(cap)
+		}
+	})
+}
+
+func BenchmarkTakeMin_Worse_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	s.Add(cap - 3)
+	s.Add(cap - 2)
+	s.Add(cap - 1)
+	s.Add(cap)
+
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			min, _ := s.TakeMin()
+			s.Add(min)
+		}
+	})
+}
+
+func BenchmarkTakeMax_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	for i := 0; i < cap; i++ {
+		s.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_, _ = s.TakeMax()
+			s.Add(1)
+		}
+	})
+}
+
+func BenchmarkCopy_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(shortCap)
+	for i := 0; i < shortCap; i++ {
+		s.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = s.Clone()
+		}
+	})
+}
+
+func BenchmarkClean_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(cap)
+	for i := 0; i < cap; i++ {
+		s.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			s.Clear()
+		}
+	})
+}

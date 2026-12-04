@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	cap      = 1 << 20
+	cap      = 1 << 16
 	shortCap = 1 << 8
 )
 
