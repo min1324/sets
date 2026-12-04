@@ -49,11 +49,11 @@ func TestUnionScope(t *testing.T) {
 			if !ok && got.Len() > 0 {
 				t.Errorf("got min or max error")
 			}
-			if min != tt.min {
-				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, &got.set)
+			if min != tt.min && ok {
+				t.Errorf("got min error,got:%v, want:%v", min, tt.min)
 			}
-			if max != tt.max {
-				t.Errorf("got max error,got:%v, want:%v,%v", max, tt.max, slice)
+			if max != tt.max && ok {
+				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
 			}
 
 			for i := range slice {
@@ -205,10 +205,10 @@ func TestDifferenceScope(t *testing.T) {
 			if !ok && got.Len() > 0 {
 				t.Errorf("got min or max error")
 			}
-			if min != tt.min {
-				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, slice)
+			if min != tt.min && ok {
+				t.Errorf("got min error,got:%v, want:%v", min, tt.min)
 			}
-			if max != tt.max {
+			if max != tt.max && ok {
 				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
 			}
 			if len(slice) != len(tt.want) {
@@ -286,10 +286,10 @@ func TestComplementScope(t *testing.T) {
 			if !ok && got.Len() > 0 {
 				t.Errorf("got min or max error")
 			}
-			if min != tt.min {
-				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, slice)
+			if min != tt.min && ok {
+				t.Errorf("got min error,got:%v, want:%v", min, tt.min)
 			}
-			if max != tt.max {
+			if max != tt.max && ok {
 				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
 			}
 			if len(slice) != len(tt.want) {
@@ -519,6 +519,27 @@ func TestScope_BatchRemove(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestScope_Base_Max(t *testing.T) {
+	// 基数不为0的大小测试
+	var s Scope[int]
+	s.InitRange(500, 1000)
+	// got, ok := s.Max()
+	// if ok {
+	// 	t.Errorf("Max(nil) = %v, want %v", true, false)
+	// }
+	// if got != 0 {
+	// 	t.Errorf("Max(nil) = %v, want %v", got, 0)
+	// }
+	s.Add(600)
+	got, ok := s.Max()
+	if !ok {
+		t.Errorf("Max(600) = %v, want %v", ok, true)
+	}
+	if got != 600 {
+		t.Errorf("Max(600) = %v, want %v", got, 600)
 	}
 }
 

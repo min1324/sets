@@ -37,6 +37,7 @@ func (s *Scope[T]) addBase(v uint64) (val T) {
 }
 
 // NewScope 创建一个给定范围内的整数集合。
+// 范围为：[min,max]
 func NewScope[T constraints.Integer](min, max uint64) *Scope[T] {
 	var s Scope[T]
 	s.InitRange(min, max)
@@ -44,6 +45,7 @@ func NewScope[T constraints.Integer](min, max uint64) *Scope[T] {
 }
 
 // InitRange 初始化一个给定范围内的整数集合。
+// 范围为：[min,max]
 func (s *Scope[T]) InitRange(min, max uint64) {
 	s.once.Do(func() {
 		if min >= max {
@@ -59,6 +61,8 @@ func (s *Scope[T]) InitRange(min, max uint64) {
 	})
 }
 
+// Init 初始化一个给定范围内的整数集合。
+// 范围为：[0,cap]
 func (s *Scope[T]) Init(cap uint64) {
 	s.InitRange(0, cap)
 }
@@ -148,25 +152,34 @@ func (s *Scope[T]) Has(val T) bool {
 	return s.set.Has(s.subBase(val))
 }
 
+// Remove 从集合中移除给定的值。
 func (s *Scope[T]) Remove(val T) bool {
 	return s.set.Remove(s.subBase(val))
 }
 
+// Min 返回集合的最小值。
+// 如果集合为空，则返回false。val是s.base，是小于初始化时的min值。
 func (s *Scope[T]) Min() (val T, loaded bool) {
 	min, loaded := s.set.Min()
 	return s.addBase(min), loaded
 }
 
+// Max 返回集合的最大值。
+// 如果集合为空，则返回false。val是s.base，是大于初始化时的max值。
 func (s *Scope[T]) Max() (val T, loaded bool) {
 	max, loaded := s.set.Max()
 	return s.addBase(max), loaded
 }
 
+// TakeMin 返回集合的最小值，并从集合中移除它。
+// 如果集合为空，则返回false。val是s.base，是小于初始化时的min值。
 func (s *Scope[T]) TakeMin() (val T, loaded bool) {
 	min, loaded := s.set.TakeMin()
 	return s.addBase(min), loaded
 }
 
+// TakeMax 返回集合的最大值，并从集合中移除它。
+// 如果集合为空，则返回false。val是s.base，是大于初始化时的max值。
 func (s *Scope[T]) TakeMax() (val T, loaded bool) {
 	max, loaded := s.set.TakeMax()
 	return s.addBase(max), loaded
@@ -182,11 +195,12 @@ func (s *Scope[T]) RangeRight() (max T) {
 	return T(s.max)
 }
 
+// Len 获取集合元素个数
 func (s *Scope[T]) Len() int {
 	return s.set.Len()
 }
 
-// Cap 获取集合容量
+// Cap 获取集合容量大小,max-min
 func (s *Scope[T]) Cap() int {
 	return int(s.max - s.min)
 }
@@ -196,6 +210,7 @@ func (s *Scope[T]) Empty() bool {
 	return s.set.Empty()
 }
 
+// Clone 返回集合的副本
 func (s *Scope[T]) Clone() *Scope[T] {
 	var c Scope[T]
 	c.InitRange(s.min, s.max)
@@ -203,6 +218,7 @@ func (s *Scope[T]) Clone() *Scope[T] {
 	return &c
 }
 
+// Slice 返回集合的切片
 func (s *Scope[T]) Slice() []T {
 	arr := s.set.Slice()
 	var result = make([]T, len(arr))
@@ -212,15 +228,17 @@ func (s *Scope[T]) Slice() []T {
 	return result
 }
 
+// Clear 清空集合
 func (s *Scope[T]) Clear() {
 	s.set.Clear()
 }
 
-func (s *Scope[T]) Equal(other *Scope[T]) bool {
-	if other == nil || other.Empty() || other == s {
-		// ohter 为空集,或者 s 和 other 是同一个集合
-		if s.Empty() || other == s {
-			// s也为空集，或者 s 和 other 是同一个集合,则相等
+// Equal 判断两个集合是否相等
+func (s *Scope[T]) Equal(dst *Scope[T]) bool {
+	if dst == nil || dst.Empty() || dst == s {
+		// ohter 为空集,或者 s 和 dst 是同一个集合
+		if s.Empty() || dst == s {
+			// s也为空集，或者 s 和 dst 是同一个集合,则相等
 			return true
 		}
 		// s不为空集，则不相等
@@ -230,32 +248,32 @@ func (s *Scope[T]) Equal(other *Scope[T]) bool {
 	if s.Empty() {
 		return false
 	}
-	if s.Len() != other.Len() {
+	if s.Len() != dst.Len() {
 		return false
 	}
 	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
-	if s.addBase(s.set.getMax()) != other.addBase(other.set.getMax()) ||
-		s.addBase(s.set.getMin()) != other.addBase(other.set.getMin()) {
+	if s.addBase(s.set.getMax()) != dst.addBase(dst.set.getMax()) ||
+		s.addBase(s.set.getMin()) != dst.addBase(dst.set.getMin()) {
 		return false
 	}
-	if s.base == other.base {
+	if s.base == dst.base {
 		// 如果基数相同，则直接判断
-		return s.set.Equal(&other.set)
+		return s.set.Equal(&dst.set)
 	}
 
 	// 如果基数不同，只需逐个比较
-	var a, b = s, other
+	var a, b = s, dst
 	if a.base > b.base {
 		a, b = b, a
 	}
 	unlock := lockBothScope(a, b)
 	defer unlock()
-	if s.Len() != other.Len() {
+	if s.Len() != dst.Len() {
 		return false
 	}
 	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
-	if s.addBase(s.set.getMax()) != other.addBase(other.set.getMax()) ||
-		s.addBase(s.set.getMin()) != other.addBase(other.set.getMin()) {
+	if s.addBase(s.set.getMax()) != dst.addBase(dst.set.getMax()) ||
+		s.addBase(s.set.getMin()) != dst.addBase(dst.set.getMin()) {
 		return false
 	}
 	// a 和 b 最大值，最小值都相同。
@@ -271,14 +289,14 @@ func (s *Scope[T]) Equal(other *Scope[T]) bool {
 
 }
 
-// IsSubset 判断 set 是否是 other 的子集
-func (s *Scope[T]) IsSubset(other *Scope[T]) bool {
-	return other.IsSuperset(s)
+// IsSubset 判断 src 是 dst 的子集
+func (s *Scope[T]) IsSubset(dst *Scope[T]) bool {
+	return dst.IsSuperset(s)
 }
 
-// IsSuperset 判断 set 是 other 的超集
-func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
-	if other == nil || other.Empty() || other == s {
+// IsSuperset 判断 src 是 dst 的超集
+func (s *Scope[T]) IsSuperset(dst *Scope[T]) bool {
+	if dst == nil || dst.Empty() || dst == s {
 		// 空集是任何集合的子集，自身也是自身的子集
 		return true
 	}
@@ -286,22 +304,22 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 		// s集为空，other不为空，则s不是other的超集
 		//
 		// 前面已经判断过，可以不用再判断了
-		// if other.Empty() {
+		// if dst.Empty() {
 		// 	return true
 		// }
 		return false
 	}
-	// s 最大值小于 other,或者 s 最小值大于 other,则 s 不是 other 的超集
-	if s.addBase(s.set.getMax()) < other.addBase(other.set.getMax()) ||
-		s.addBase(s.set.getMin()) > other.addBase(other.set.getMin()) {
+	// s 最大值小于 dst,或者 s 最小值大于 dst,则 s 不是 dst 的超集
+	if s.addBase(s.set.getMax()) < dst.addBase(dst.set.getMax()) ||
+		s.addBase(s.set.getMin()) > dst.addBase(dst.set.getMin()) {
 		return false
 	}
-	// s 的数量小于 other 的数量，则 s 不是 other 的超集
-	if s.Len() < other.Len() {
+	// s 的数量小于 dst 的数量，则 s 不是 dst 的超集
+	if s.Len() < dst.Len() {
 		return false
 	}
-	if s.base == other.base {
-		return s.set.IsSuperset(&other.set)
+	if s.base == dst.base {
+		return s.set.IsSuperset(&dst.set)
 	}
 	// 如果基数不同，则转成相同基数
 	var m = make(map[T]struct{})
@@ -310,8 +328,8 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 		return true
 	})
 	var allExists bool = true
-	other.set.Range(func(u uint64) bool {
-		if _, ok := m[other.addBase(u)]; !ok {
+	dst.set.Range(func(u uint64) bool {
+		if _, ok := m[dst.addBase(u)]; !ok {
 			allExists = false
 			return false
 		}
@@ -322,93 +340,93 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 
 // 如果修改了基数，并发访问会出错，所以只能进行同基数操作
 
-// Union 并集
-func (s *Scope[T]) Union(other *Scope[T]) *Scope[T] {
-	if other == nil || other.Empty() || other == s {
+// Union 并集,s集并dst集返回s集
+func (s *Scope[T]) Union(dst *Scope[T]) *Scope[T] {
+	if dst == nil || dst.Empty() || dst == s {
 		// s集并空集，或者并自身，则直接返回
 		return s
 	}
 	// 同基数集合并
-	if s.base != other.base {
+	if s.base != dst.base {
 		panic("Scope[T] Union: base is not equal")
 	}
-	s.set.Union(&other.set)
-	s.max = max(s.max, other.max)
-	s.min = min(s.min, other.min)
+	s.set.Union(&dst.set)
+	s.max = max(s.max, dst.max)
+	s.min = min(s.min, dst.min)
 	return s
 }
 
-// Intersection 交集
-func (s *Scope[T]) Intersection(other *Scope[T]) *Scope[T] {
-	if other == nil || other.Empty() {
+// Intersection 交集,s集与dst集求交集返回s集
+func (s *Scope[T]) Intersection(dst *Scope[T]) *Scope[T] {
+	if dst == nil || dst.Empty() {
 		// s集与空集求交集，则直接清空s集
 		s.Clear()
 		return s
 	}
-	if other == s || s.Empty() {
+	if dst == s || s.Empty() {
 		// s集与自身求交集，或者s集是空集，则直接返回
 		return s
 	}
 	// 快速判断a和b是否有交集,如果没有，则直接返回空集
-	if s.addBase(s.set.getMax()) < other.addBase(other.set.getMin()) ||
-		s.addBase(s.set.getMin()) > other.addBase(other.set.getMax()) {
+	if s.addBase(s.set.getMax()) < dst.addBase(dst.set.getMin()) ||
+		s.addBase(s.set.getMin()) > dst.addBase(dst.set.getMax()) {
 		var c Scope[T]
 		c.InitRange(s.min, s.max)
 		return &c
 	}
-	if s.base != other.base {
+	if s.base != dst.base {
 		panic("Scope[T] Intersection: base is not equal")
 	}
-	s.set.Intersection(&other.set)
+	s.set.Intersection(&dst.set)
 	return s
 }
 
-// Difference 差集
-func (s *Scope[T]) Difference(other *Scope[T]) *Scope[T] {
-	if other == nil || other.Empty() || s.Empty() {
+// Difference 差集,s集减去dst集返回s集
+func (s *Scope[T]) Difference(dst *Scope[T]) *Scope[T] {
+	if dst == nil || dst.Empty() || s.Empty() {
 		// s集与空集求差集，或者s集是空集，直接返回
 		return s
 	}
-	if other == s {
+	if dst == s {
 		// s集与自身求差集，则直接清空s集
 		s.Clear()
 		return s
 	}
 	// 快速判断a和b是否有交集
-	if s.addBase(s.set.getMax()) < other.addBase(other.set.getMin()) ||
-		s.addBase(s.set.getMin()) > other.addBase(other.set.getMax()) {
+	if s.addBase(s.set.getMax()) < dst.addBase(dst.set.getMin()) ||
+		s.addBase(s.set.getMin()) > dst.addBase(dst.set.getMax()) {
 		return s
 	}
 	// 同基数集直接求差集
-	if s.base != other.base {
+	if s.base != dst.base {
 		panic("Scope[T] Difference: base is not equal")
 	}
-	s.set.Difference(&other.set)
+	s.set.Difference(&dst.set)
 	return s
 }
 
-// Complement 对称差集
-func (s *Scope[T]) Complement(other *Scope[T]) *Scope[T] {
-	if other == nil || other.Empty() {
+// Complement 补集,s集与dst集求补集返回s集
+func (s *Scope[T]) Complement(dst *Scope[T]) *Scope[T] {
+	if dst == nil || dst.Empty() {
 		// s集与空集求补集，则直接返回
 		return s
 	}
-	if other == s {
+	if dst == s {
 		// s集与自身求补集，则直接清空s集
 		s.Clear()
 		return s
 	}
-	if s.base != other.base {
+	if s.base != dst.base {
 		panic("Scope[T] Complement: base is not equal")
 	}
-	s.set.Complement(&other.set)
-	s.max = max(s.max, other.max)
-	s.min = min(s.min, other.min)
+	s.set.Complement(&dst.set)
+	s.max = max(s.max, dst.max)
+	s.min = min(s.min, dst.min)
 	return s
 }
 
-// 并集,a并b
-// 返回值c集的取值范围为[min(a.min,b.min),max(a.max,b.max)]
+// UnionScope 并集, a 并 b ，返回新集合 c 集
+// 返回值 c 集的取值范围为[min(a.min,b.min),max(a.max,b.max)]
 func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if b == nil || b.Empty() || b == a {
 		// a集并空集，或者并自身，则直接返回
@@ -457,8 +475,8 @@ func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	return &c
 }
 
-// 交集,a交b
-// 返回值c集的取值范围为a的取值范围
+// IntersectionScope 交集, a 交 b ，返回新集合 c 集
+// 返回值 c 集的取值范围为 a 的取值范围
 func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if b == nil || b.Empty() {
 		// a集与空集求交集，则直接返回空集
@@ -509,8 +527,8 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	return &c
 }
 
-// DifferenceScope 差集
-// 返回值c集的取值范围为a的取值范围
+// DifferenceScope 差集, a - b ，返回新集合 c 集
+// 返回值 c 集的取值范围为 a 的取值范围
 func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if b == nil || b.Empty() || a.Empty() {
 		// b集与空集求差集，或者b集是空集，直接返回a集
@@ -566,8 +584,8 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	return &c
 }
 
-// ComplementScope 对称差集
-// 返回值c集的取值范围为[min(a,b.min),max(a,b.max)]的取值范围
+// ComplementScope 对称差集, a ^ b ，返回新集合 c 集
+// 返回值 c 集的取值范围为[min(a,b.min),max(a,b.max)]的取值范围
 func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if b == nil || b.Empty() {
 		// a集与空集求补集，则直接返回
