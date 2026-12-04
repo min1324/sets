@@ -208,3 +208,59 @@ func BenchmarkClean_MuxSet(b *testing.B) {
 		}
 	})
 }
+
+// ================================================== mux ==================================================
+
+func newFactorMux() (a, b *sets.MuxSet) {
+	var s, t sets.MuxSet
+	s.Init(1 << 10)
+	t.Init(1 << 12)
+	for i := 0; i < 1<<10; i++ {
+		s.Add(uint64(i))
+	}
+	for i := 1 << 8; i < 1<<12; i++ {
+		t.Add(uint64(i))
+	}
+
+	return &s, &t
+}
+
+func BenchmarkUnion_Mux(b *testing.B) {
+	s, t := newFactorMux()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.Union(s, t)
+		}
+	})
+}
+
+func BenchmarkIntersect_Mux(b *testing.B) {
+	s, t := newFactorMux()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.Intersection(s, t)
+		}
+	})
+}
+
+func BenchmarkDifference_Mux(b *testing.B) {
+	s, t := newFactorMux()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.Difference(s, t)
+		}
+	})
+}
+
+func BenchmarkComplement_Mux(b *testing.B) {
+	s, t := newFactorMux()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.Complement(s, t)
+		}
+	})
+}

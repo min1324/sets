@@ -1,7 +1,6 @@
 package sets
 
 import (
-	"fmt"
 	"math/bits"
 	"sync"
 	"unsafe"
@@ -197,16 +196,13 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 	// s 最大值小于 other,或者 s 最小值大于 other,则 s 不是 other 的超集
 	if s.addBase(s.set.getMax()) < other.addBase(other.set.getMax()) ||
 		s.addBase(s.set.getMin()) > other.addBase(other.set.getMin()) {
-		fmt.Println("return addBase")
 		return false
 	}
 	// s 的数量小于 other 的数量，则 s 不是 other 的超集
 	if s.Len() < other.Len() {
-		fmt.Println("return Len")
 		return false
 	}
 	if s.base == other.base {
-		fmt.Println("return IsSuperset")
 		return s.set.IsSuperset(&other.set)
 	}
 	// 如果基数不同，则转成相同基数
@@ -219,7 +215,6 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 	other.set.Range(func(u uint64) bool {
 		if _, ok := m[other.addBase(u)]; !ok {
 			allExists = false
-			fmt.Println("return allExists")
 			return false
 		}
 		return true
@@ -457,17 +452,14 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	c.InitRange(a.min, a.max)
 	copy(c.set.data, a.set.data)
 
-	fmt.Println("copy")
 	if c.base > b.base {
 		shift := (c.base - b.base) >> muxShift
-		fmt.Printf("c.base >%v\n", shift)
 		for i := shift; i < b.set.lenData; i++ {
 			c.set.data[i-shift] &^= b.set.data[i]
 		}
 	} else {
 
 		shift := (b.base - c.base) >> muxShift
-		fmt.Printf("b.base >%v\n", shift)
 		for i := shift; i < c.set.lenData; i++ {
 			c.set.data[i] &^= b.set.data[i-shift]
 		}

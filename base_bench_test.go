@@ -194,3 +194,57 @@ func BenchmarkClean_Scope(b *testing.B) {
 		}
 	})
 }
+
+func newFactorScope() (a, b *sets.Scope[uint64]) {
+	var s, t sets.Scope[uint64]
+	s.InitRange(0, 1<<12)
+	t.InitRange(1<<8, 1<<14)
+	for i := 0; i < 1<<10; i++ {
+		s.Add(uint64(i))
+	}
+	for i := 1 << 8; i < 1<<12; i++ {
+		t.Add(uint64(i))
+	}
+
+	return &s, &t
+}
+
+func BenchmarkUnion_Scope(b *testing.B) {
+	s, t := newFactorScope()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.UnionScope(s, t)
+		}
+	})
+}
+
+func BenchmarkIntersect_Scope(b *testing.B) {
+	s, t := newFactorScope()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.IntersectionScope(s, t)
+		}
+	})
+}
+
+func BenchmarkDifference_Scope(b *testing.B) {
+	s, t := newFactorScope()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.DifferenceScope(s, t)
+		}
+	})
+}
+
+func BenchmarkComplement_Scope(b *testing.B) {
+	s, t := newFactorScope()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			sets.ComplementScope(s, t)
+		}
+	})
+}
