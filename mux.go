@@ -42,9 +42,9 @@ func (s *MuxSet) Expand(b bool) {
 	s.expand.Store(b)
 }
 
-func NewMuxSet(max uint64) *MuxSet {
+func NewMuxSet(cap uint64) *MuxSet {
 	var s MuxSet
-	s.Init(max)
+	s.Init(cap)
 	return &s
 }
 
@@ -148,6 +148,60 @@ func (s *MuxSet) Add(val uint64) bool {
 	return true
 }
 
+func (s *MuxSet) BatchAdd(vals ...uint64) int {
+	if len(vals) == 0 {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	maxVal := s.maxCap
+	// 扩容检测
+	if s.expand.Load() || s.isNotInit() {
+		for _, v := range vals {
+			if v > maxVal {
+				maxVal = v
+			}
+		}
+		if s.isNotInit() {
+			s.initInLock(maxVal)
+		}
+		if s.expand.Load() && maxVal > s.maxCap {
+			s.expandInLock(maxVal)
+		}
+	}
+
+	addNum, newNum := 0, 0
+	for _, val := range vals {
+		if val > maxVal {
+			// 超范围不添加
+			continue
+		}
+		idx, mod := decodeIdxMod(val)
+		if s.idxOverFlow(idx) {
+			continue
+		}
+		addNum++
+		if s.data[idx]&(1<<mod) != 0 {
+			continue
+		}
+		s.data[idx] |= 1 << mod
+		newNum++
+
+		// 更新最小最大值
+		if val > s.getMax() {
+			s.maxVal.Store(val)
+		}
+		if val < s.getMin() {
+			s.minVal.Store(val)
+		}
+	}
+
+	// 增加数量
+	s.num.Add(uint32(newNum))
+	return addNum
+}
+
 func (s *MuxSet) expandInLock(val uint64) {
 	if val <= s.maxCap {
 		return
@@ -199,6 +253,36 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 		s.updateMin(int(idx))
 	}
 	return true
+}
+
+func (s *MuxSet) BatchRemove(vals ...uint64) (delNum int) {
+	if s.Empty() || len(vals) == 0 {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Empty() {
+		return 0
+	}
+	delNum = 0
+	for _, val := range vals {
+		idx, mod := decodeIdxMod(val)
+		if s.idxOverFlow(idx) {
+			continue
+		}
+		if s.data[idx]&(1<<mod) == 0 {
+			continue
+		}
+		delNum++
+		s.data[idx] &^= 1 << mod
+	}
+	if s.num.Add(uint32(delNum)) == 0 {
+		s.resetMinMax()
+		return delNum
+	}
+	s.updateMin(0)
+	s.updateMax(int(s.lenData) - 1)
+	return delNum
 }
 
 // NOTIC: s.minVal.Store(s.maxCap)

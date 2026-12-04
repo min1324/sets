@@ -1199,3 +1199,91 @@ func TestComplement(t *testing.T) {
 		t.Fatalf("not init DiffNot(b) not equal b.")
 	}
 }
+
+func TestMuxSet_BatchAdd(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		cap uint64
+		// Named input parameters for target function.
+		addVal1 []uint64
+		addVal2 []uint64
+		result  []uint64
+		want    int
+	}{
+		// TODO: Add test cases.
+		{"空集添加空集,返回0", 0, []uint64{}, []uint64{}, []uint64{}, 0},
+		{"空集添加非空集,返回非空集长度", 5, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}, 3},
+		{"非空集添加空集,返回0", 5, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}, 0},
+		{"添加部分重复的元素,返回添加的元素个数", 10, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 7, 8, 9}, []uint64{1, 2, 3, 5, 6, 7, 8, 9}, 6},
+		{"添加全部重复元素,返回成功个数", 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}, 3},
+		{"添加全不同元素,返回成功个数", 5, []uint64{1, 2, 3, 4}, []uint64{4, 5, 6, 7, 8, 9}, []uint64{1, 2, 3, 4, 5}, 2},
+		{"添加部分超容量的元素，返回成功个数", 5, []uint64{1, 2, 3}, []uint64{4, 5, 6, 7, 8, 9}, []uint64{1, 2, 3, 4, 5}, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewMuxSet(tt.cap)
+			for _, v := range tt.addVal1 {
+				s.Add(v)
+			}
+			got := s.BatchAdd(tt.addVal2...)
+			slice := s.Slice()
+			// TODO: update the condition below to compare got with tt.want.
+			if got != tt.want {
+				t.Errorf("BatchAdd() = %v, want %v,%v", got, tt.want, slice)
+			}
+			if len(slice) != len(tt.result) {
+				t.Errorf("BatchAdd() = %v, want %v,%v", got, tt.want, slice)
+			}
+			for i, v := range slice {
+				if v != tt.result[i] {
+					t.Errorf("BatchAdd() = %v, want %v,%v", got, tt.want, slice)
+				}
+			}
+		})
+	}
+}
+
+func TestMuxSet_BatchRemove(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		cap uint64
+		// Named input parameters for target function.
+		addVal1 []uint64
+		delVal1 []uint64
+		result  []uint64
+		want    int
+	}{
+		// TODO: Add test cases.
+		{"空集删除空集,返回0", 0, []uint64{}, []uint64{}, []uint64{}, 0},
+		{"空集删除非空集,返回0", 5, []uint64{}, []uint64{1, 2, 3}, []uint64{}, 0},
+		{"非空集删除空集,返回0", 5, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}, 0},
+		{"删除部分存在的元素,返回删除的元素个数", 10, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 7, 8, 9}, []uint64{5, 6}, 3},
+		{"删除全部存在的元素,返回删除的元素个数", 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{}, 3},
+		{"删除全部不存在的元素,返回删除的元素个数", 5, []uint64{1, 2, 3}, []uint64{4, 5, 6, 7, 8, 9}, []uint64{1, 2, 3}, 0},
+		{"删除部分超容量的元素，返回删除的元素个数", 5, []uint64{1, 2, 3}, []uint64{4, 5, 6, 7, 8, 9}, []uint64{1, 2, 3}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewMuxSet(tt.cap)
+			for _, v := range tt.addVal1 {
+				s.Add(v)
+			}
+			got := s.BatchRemove(tt.delVal1...)
+			slice := s.Slice()
+			// TODO: update the condition below to compare got with tt.want.
+			if got != tt.want {
+				t.Errorf("BatchRemove() = %v, want %v,%v", got, tt.want, slice)
+			}
+			if len(slice) != len(tt.result) {
+				t.Errorf("BatchRemove() = %v, want %v,%v", got, tt.want, slice)
+			}
+			for i, v := range slice {
+				if v != tt.result[i] {
+					t.Errorf("BatchRemove() = %v, want %v,%v", got, tt.want, slice)
+				}
+			}
+		})
+	}
+}
