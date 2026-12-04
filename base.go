@@ -9,7 +9,9 @@ import (
 )
 
 // Scope 是一个给定范围内的整数集合，它使用MuxSet来存储数据。
-// 它提供了Add、Has、Remove、Min、Max、TakeMin、TakeMax、Len、Cap、Empty和Clone等方法来操作集合。
+//
+// 集合取值范围是初始化时的[min,max]，如果max==min，则max=DefaultCap+min。
+// 如果未初始化，则Add方法会自动初始化，范围为：[0,max(1 << bits.Len64(val),DefaultCap)]
 type Scope[T constraints.Integer] struct {
 	_    *[0]T
 	once sync.Once // 用于初始化
@@ -79,7 +81,7 @@ func (s *Scope[T]) BatchAdd(vals ...T) int {
 		var maxVal uint64
 		for i := range vals {
 			v := s.subBase(vals[i])
-			args[i] = v
+			args = append(args, v)
 			if v > maxVal {
 				maxVal = v
 			}
@@ -88,10 +90,10 @@ func (s *Scope[T]) BatchAdd(vals ...T) int {
 	} else {
 		actual := 0
 		for i := range vals {
-			v := s.subBase(vals[i])
-			if v > s.max || v < s.min {
+			if uint64(vals[i]) > s.max {
 				continue
 			}
+			v := s.subBase(vals[i])
 			args = append(args, v)
 			actual++
 		}
@@ -106,11 +108,12 @@ func (s *Scope[T]) BatchRemove(vals ...T) int {
 	}
 	actual := 0
 	var args = make([]uint64, 0, len(vals))
+	min, max := s.min, s.max
 	for i := range vals {
-		v := s.subBase(vals[i])
-		if v > s.max || v < s.min {
+		if uint64(vals[i]) < min || uint64(vals[i]) > max {
 			continue
 		}
+		v := s.subBase(vals[i])
 		args = append(args, v)
 		actual++
 	}
@@ -132,10 +135,10 @@ func (s *Scope[T]) Contains(vals ...T) bool {
 	}
 	var args = make([]uint64, 0, len(vals))
 	for i := range vals {
-		v := s.subBase(vals[i])
-		if v > s.max || v < s.min {
+		if uint64(vals[i]) > s.max || uint64(vals[i]) < s.min {
 			return false
 		}
+		v := s.subBase(vals[i])
 		args = append(args, v)
 	}
 	return s.set.Contains(args...)
@@ -167,6 +170,16 @@ func (s *Scope[T]) TakeMin() (val T, loaded bool) {
 func (s *Scope[T]) TakeMax() (val T, loaded bool) {
 	max, loaded := s.set.TakeMax()
 	return s.addBase(max), loaded
+}
+
+// Range 返回集合的范围[min,max]。
+func (s *Scope[T]) RangeLeft() (min T) {
+	return T(s.min)
+}
+
+// Range 返回集合的范围[min,max]。
+func (s *Scope[T]) RangeRight() (max T) {
+	return T(s.max)
 }
 
 func (s *Scope[T]) Len() int {
@@ -231,17 +244,31 @@ func (s *Scope[T]) Equal(other *Scope[T]) bool {
 	}
 
 	// 如果基数不同，只需逐个比较
-	a, b := s.Slice(), other.Slice()
-	if len(a) != len(b) {
+	var a, b = s, other
+	if a.base > b.base {
+		a, b = b, a
+	}
+	unlock := lockBothScope(a, b)
+	defer unlock()
+	if s.Len() != other.Len() {
 		return false
 	}
-	minLen := min(len(a), len(b))
-	for i := 0; i < minLen; i++ {
-		if a[i] != b[i] {
+	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
+	if s.addBase(s.set.getMax()) != other.addBase(other.set.getMax()) ||
+		s.addBase(s.set.getMin()) != other.addBase(other.set.getMin()) {
+		return false
+	}
+	// a 和 b 最大值，最小值都相同。
+	shift := (b.base - a.base) >> muxShift
+	idxmin, _ := decodeIdxMod(a.set.getMin())
+	idxmax, _ := decodeIdxMod(a.set.getMax())
+	for i := idxmin; i <= idxmax; i++ {
+		if a.set.data[i] != b.set.data[i-shift] {
 			return false
 		}
 	}
 	return true
+
 }
 
 // IsSubset 判断 set 是否是 other 的子集
