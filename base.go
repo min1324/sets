@@ -76,6 +76,9 @@ func (s *Scope[T]) Add(val T) bool {
 	return s.set.Add(s.subBase(val))
 }
 
+// BatchAdd 向集合中添加多个值。
+// 如果未初始化，自动初始化，范围为：[0,max(1 << bits.Len64(val),DefaultCap)]
+// 返回成功添加的值数量，如果已经在集合内也算添加成功。
 func (s *Scope[T]) BatchAdd(vals ...T) int {
 	if len(vals) == 0 {
 		return 0
@@ -106,6 +109,8 @@ func (s *Scope[T]) BatchAdd(vals ...T) int {
 	return s.set.BatchAdd(args...)
 }
 
+// BatchRemove 从集合中移除多个值。
+// 返回成功移除的值数量，如果不在集合内也算移除成功。
 func (s *Scope[T]) BatchRemove(vals ...T) int {
 	if len(vals) == 0 || s.Empty() {
 		return 0

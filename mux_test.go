@@ -895,7 +895,7 @@ func TestMuxSet_Complement(t *testing.T) {
 // ================== 并发安全测试 ==================
 
 func TestConcurrentAddDelete_Mux(t *testing.T) {
-	s := NewMuxSet(10000)
+	s := NewSet(10000)
 	var wg sync.WaitGroup
 
 	// 并发添加 0 ~ 999
@@ -1226,7 +1226,7 @@ func TestMuxSet_BatchAdd(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := NewMuxSet(tt.cap)
+			s := NewSet(tt.cap)
 			for _, v := range tt.addVal1 {
 				s.Add(v)
 			}
@@ -1287,7 +1287,7 @@ func TestMuxSet_BatchRemove(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := NewMuxSet(tt.cap)
+			s := NewSet(tt.cap)
 			for _, v := range tt.addVal1 {
 				s.Add(v)
 			}
@@ -1329,7 +1329,7 @@ func TestMuxSet_Contains(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := NewMuxSet(tt.cap)
+			s := NewSet(tt.cap)
 			for _, v := range tt.addVal1 {
 				s.Add(v)
 			}

@@ -42,7 +42,8 @@ func (s *MuxSet) Expand(b bool) {
 	s.expand.Store(b)
 }
 
-func NewMuxSet(cap uint64) *MuxSet {
+// NewSet 创建一个MuxSet
+func NewSet(cap uint64) *MuxSet {
 	var s MuxSet
 	s.Init(cap)
 	return &s
@@ -175,6 +176,8 @@ func (s *MuxSet) Add(val uint64) bool {
 	return true
 }
 
+// BatchAdd 批量添加元素,返回添加成功的数量
+// 如果未初始化，则自动初始化，cap=max(val, DefaultCap)
 func (s *MuxSet) BatchAdd(vals ...uint64) int {
 	if len(vals) == 0 {
 		return 0
@@ -282,6 +285,7 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 	return true
 }
 
+// BatchRemove 批量删除元素,返回删除成功的数量
 func (s *MuxSet) BatchRemove(vals ...uint64) (delNum int) {
 	if s.Empty() || len(vals) == 0 {
 		return 0
