@@ -1,6 +1,7 @@
 package sets
 
 import (
+	"fmt"
 	"math/bits"
 	"sync"
 	"unsafe"
@@ -25,13 +26,13 @@ func caculateBase(val uint64) uint64 {
 }
 
 // val - base，结果存入set中
-func subBase[T constraints.Integer](val T, base uint64) (sv uint64) {
-	return uint64(val) - base
+func (s *Scope[T]) subBase(val T) (sv uint64) {
+	return uint64(val) - s.base
 }
 
 // sv + base, sv是set中的值
-func addBase[T constraints.Integer](sv, base uint64) (val T) {
-	return (T)(sv + base)
+func (s *Scope[T]) addBase(v uint64) (val T) {
+	return (T)(v + s.base)
 }
 
 // NewScope 创建一个给定范围内的整数集合。
@@ -67,35 +68,35 @@ func (s *Scope[T]) Add(val T) bool {
 	if s.max == 0 {
 		s.Init(uint64(max(1<<bits.Len64(uint64(val)), DefaultCap)))
 	}
-	return s.set.Add(subBase(val, s.base))
+	return s.set.Add(s.subBase(val))
 }
 
 func (s *Scope[T]) Has(val T) bool {
-	return s.set.Has(subBase(val, s.base))
+	return s.set.Has(s.subBase(val))
 }
 
 func (s *Scope[T]) Remove(val T) bool {
-	return s.set.Remove(subBase(val, s.base))
+	return s.set.Remove(s.subBase(val))
 }
 
 func (s *Scope[T]) Min() (val T, loaded bool) {
 	min, loaded := s.set.Min()
-	return addBase[T](min, s.base), loaded
+	return s.addBase(min), loaded
 }
 
 func (s *Scope[T]) Max() (val T, loaded bool) {
 	max, loaded := s.set.Max()
-	return addBase[T](max, s.base), loaded
+	return s.addBase(max), loaded
 }
 
 func (s *Scope[T]) TakeMin() (val T, loaded bool) {
 	min, loaded := s.set.TakeMin()
-	return addBase[T](min, s.base), loaded
+	return s.addBase(min), loaded
 }
 
 func (s *Scope[T]) TakeMax() (val T, loaded bool) {
 	max, loaded := s.set.TakeMax()
-	return addBase[T](max, s.base), loaded
+	return s.addBase(max), loaded
 }
 
 func (s *Scope[T]) Len() int {
@@ -120,11 +121,10 @@ func (s *Scope[T]) Clone() *Scope[T] {
 }
 
 func (s *Scope[T]) Slice() []T {
-	base := s.base
 	arr := s.set.Slice()
 	var result = make([]T, len(arr))
 	for i := range arr {
-		result[i] = addBase[T](arr[i], base)
+		result[i] = s.addBase(arr[i])
 	}
 	return result
 }
@@ -151,8 +151,8 @@ func (s *Scope[T]) Equal(other *Scope[T]) bool {
 		return false
 	}
 	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
-	if addBase[uint64](s.set.getMax(), s.base) != addBase[uint64](other.set.getMax(), other.base) ||
-		addBase[uint64](s.set.getMin(), s.base) != addBase[uint64](other.set.getMin(), other.base) {
+	if s.addBase(s.set.getMax()) != other.addBase(other.set.getMax()) ||
+		s.addBase(s.set.getMin()) != other.addBase(other.set.getMin()) {
 		return false
 	}
 	if s.base == other.base {
@@ -186,7 +186,7 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 		return true
 	}
 	if s.Empty() {
-		// s集为空，other不为空，则不是子集
+		// s集为空，other不为空，则s不是other的超集
 		//
 		// 前面已经判断过，可以不用再判断了
 		// if other.Empty() {
@@ -194,26 +194,32 @@ func (s *Scope[T]) IsSuperset(other *Scope[T]) bool {
 		// }
 		return false
 	}
-	if addBase[uint64](s.set.getMax(), s.base) < addBase[uint64](other.set.getMax(), other.base) ||
-		addBase[uint64](s.set.getMin(), s.base) > addBase[uint64](other.set.getMin(), other.base) {
+	// s 最大值小于 other,或者 s 最小值大于 other,则 s 不是 other 的超集
+	if s.addBase(s.set.getMax()) < other.addBase(other.set.getMax()) ||
+		s.addBase(s.set.getMin()) > other.addBase(other.set.getMin()) {
+		fmt.Println("return addBase")
 		return false
 	}
+	// s 的数量小于 other 的数量，则 s 不是 other 的超集
 	if s.Len() < other.Len() {
+		fmt.Println("return Len")
 		return false
 	}
 	if s.base == other.base {
+		fmt.Println("return IsSuperset")
 		return s.set.IsSuperset(&other.set)
 	}
 	// 如果基数不同，则转成相同基数
 	var m = make(map[T]struct{})
 	s.set.Range(func(u uint64) bool {
-		m[addBase[T](u, s.base)] = struct{}{}
+		m[s.addBase(u)] = struct{}{}
 		return true
 	})
 	var allExists bool = true
 	other.set.Range(func(u uint64) bool {
-		if _, ok := m[addBase[T](u, other.base)]; !ok {
+		if _, ok := m[other.addBase(u)]; !ok {
 			allExists = false
+			fmt.Println("return allExists")
 			return false
 		}
 		return true
@@ -251,8 +257,8 @@ func (s *Scope[T]) Intersection(other *Scope[T]) *Scope[T] {
 		return s
 	}
 	// 快速判断a和b是否有交集,如果没有，则直接返回空集
-	if addBase[uint64](s.set.getMax(), s.base) < addBase[uint64](other.set.getMax(), other.base) ||
-		addBase[uint64](s.set.getMin(), s.base) > addBase[uint64](other.set.getMin(), other.base) {
+	if s.addBase(s.set.getMax()) < other.addBase(other.set.getMin()) ||
+		s.addBase(s.set.getMin()) > other.addBase(other.set.getMax()) {
 		var c Scope[T]
 		c.InitRange(s.min, s.max)
 		return &c
@@ -276,8 +282,8 @@ func (s *Scope[T]) Difference(other *Scope[T]) *Scope[T] {
 		return s
 	}
 	// 快速判断a和b是否有交集
-	if addBase[uint64](s.set.getMax(), s.base) < addBase[uint64](other.set.getMax(), other.base) ||
-		addBase[uint64](s.set.getMin(), s.base) > addBase[uint64](other.set.getMin(), other.base) {
+	if s.addBase(s.set.getMax()) < other.addBase(other.set.getMin()) ||
+		s.addBase(s.set.getMin()) > other.addBase(other.set.getMax()) {
 		return s
 	}
 	// 同基数集直接求差集
@@ -380,8 +386,8 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	}
 
 	// 快速判断a和b是否有交集
-	if addBase[uint64](a.set.getMax(), a.base) < addBase[uint64](b.set.getMin(), b.base) ||
-		addBase[uint64](a.set.getMin(), a.base) > addBase[uint64](b.set.getMax(), b.base) {
+	if a.addBase(a.set.getMax()) < b.addBase(b.set.getMin()) ||
+		a.addBase(a.set.getMin()) > b.addBase(b.set.getMax()) {
 		var c Scope[T]
 		c.InitRange(a.min, a.max)
 		return &c
@@ -390,19 +396,19 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	// 基数不同，以a为基数
 	unlock := lockBothScope(a, b)
 	defer unlock()
-
 	var c Scope[T]
 	c.InitRange(a.min, a.max)
-	copy(c.set.data, a.set.data)
+	// 不能copy,交集是a和b都有才能有，所以只需a&b即可
+	// 如果复制了，需要清理掉交集以外的部分
 	if c.base > b.base {
 		shift := (c.base - b.base) >> muxShift
 		for i := shift; i < b.set.lenData; i++ {
-			c.set.data[i-shift] &= b.set.data[i]
+			c.set.data[i-shift] = a.set.data[i-shift] & b.set.data[i]
 		}
 	} else {
 		shift := (b.base - c.base) >> muxShift
 		for i := shift; i < c.set.lenData; i++ {
-			c.set.data[i] &= b.set.data[i-shift]
+			c.set.data[i] = a.set.data[i] & b.set.data[i-shift]
 		}
 	}
 
@@ -438,8 +444,8 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 		return a.Clone().Difference(b)
 	}
 	// 快速判断，如果没有交集,直接返回a集
-	if addBase[uint64](a.set.getMax(), a.base) < addBase[uint64](b.set.getMin(), b.base) ||
-		addBase[uint64](a.set.getMin(), a.base) > addBase[uint64](b.set.getMax(), b.base) {
+	if a.addBase(a.set.getMax()) < b.addBase(b.set.getMin()) ||
+		a.addBase(a.set.getMin()) > b.addBase(b.set.getMax()) {
 		return a.Clone()
 	}
 
@@ -451,13 +457,17 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	c.InitRange(a.min, a.max)
 	copy(c.set.data, a.set.data)
 
+	fmt.Println("copy")
 	if c.base > b.base {
 		shift := (c.base - b.base) >> muxShift
+		fmt.Printf("c.base >%v\n", shift)
 		for i := shift; i < b.set.lenData; i++ {
 			c.set.data[i-shift] &^= b.set.data[i]
 		}
 	} else {
+
 		shift := (b.base - c.base) >> muxShift
+		fmt.Printf("b.base >%v\n", shift)
 		for i := shift; i < c.set.lenData; i++ {
 			c.set.data[i] &^= b.set.data[i-shift]
 		}

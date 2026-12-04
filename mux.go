@@ -71,8 +71,8 @@ func (s *MuxSet) initInLock(cap uint64) {
 	}
 	lenData := cap>>muxShift + 1
 	s.num.Store(0)
-	s.maxVal.Store(0)
-	s.minVal.Store(cap)
+	s.minVal.Store(cap) //最小值存入cap，只需按大小比较即可
+	s.maxVal.Store(0)   //最大值存入0，后面再更新
 	s.data = make([]uint64, lenData)
 	s.lenData = lenData
 	s.maxCap = cap
@@ -98,6 +98,14 @@ func (s *MuxSet) Has(val uint64) bool {
 
 func (s *MuxSet) idxOverFlow(idx uint64) bool {
 	return idx >= s.lenData
+}
+
+func (s *MuxSet) getMin() (val uint64) {
+	return s.minVal.Load()
+}
+
+func (s *MuxSet) getMax() (val uint64) {
+	return s.maxVal.Load()
 }
 
 // Add 添加元素,返回是否添加成功
@@ -179,7 +187,7 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 	s.data[idx] &^= 1 << mod
 	if s.Empty() {
 		// 将最小最大值重置
-		s.updateMax(0)
+		s.resetMinMax()
 		return true
 	}
 
@@ -193,19 +201,20 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 	return true
 }
 
-// 从 s.data[begin] 开始更新最小值
-func (s *MuxSet) updateMin(begin int) {
-	if s.Empty() {
-		s.maxVal.Store(0)
-		s.minVal.Store(s.maxCap)
-		return
-	}
+// NOTIC: s.minVal.Store(s.maxCap)
+// 调用该函数前必须保证s.maxCap不等于0
+func (s *MuxSet) resetMinMax() {
+	s.maxVal.Store(0)
+	s.minVal.Store(s.maxCap)
+}
+
+// 从 s.data[begin] 开始更新最小值,返回最后一个非0元素的下标
+func (s *MuxSet) updateMin(begin int) (last int) {
 	for i := begin; i < int(s.lenData); i++ {
 		v := s.data[i]
 		if v != 0 {
-			maxval := encodeIdxMod(uint64(i), uint64(bits.TrailingZeros64(v)))
-			s.minVal.Store(maxval)
-			return
+			s.minVal.Store(encodeIdxMod(uint64(i), uint64(bits.TrailingZeros64(v))))
+			return i
 		}
 	}
 	// for i := 0; i < begin; i++ {
@@ -217,22 +226,18 @@ func (s *MuxSet) updateMin(begin int) {
 	// }
 	// if not found
 	s.minVal.Store(s.maxCap)
+	return int(s.lenData) - 1
 }
 
-// 从 s.data[begin] 开始更新最大值
-func (s *MuxSet) updateMax(begin int) {
-	if s.Empty() {
-		s.maxVal.Store(0)
-		s.minVal.Store(s.maxCap)
-		return
-	}
+// 从 s.data[begin] 开始更新最大值,返回最后一个非0元素的下标
+func (s *MuxSet) updateMax(begin int) (last int) {
 	// notice: union等操作直接修改了data,data可能只剩1个元素，
 	// 但是该元素不知道是否是最大值，所以需要重新计算
 	for i := begin; i >= 0; i-- {
 		v := s.data[i]
 		if v != 0 {
 			s.maxVal.Store(encodeIdxMod(uint64(i), uint64(63-bits.LeadingZeros64(v))))
-			return
+			return i
 		}
 	}
 	// for i := int(s.lenData) - 1; i >= begin; i-- {
@@ -244,6 +249,7 @@ func (s *MuxSet) updateMax(begin int) {
 	// }
 	// if not found
 	s.maxVal.Store(0)
+	return 0
 }
 
 // Min 获取最小值
@@ -262,14 +268,6 @@ func (s *MuxSet) Max() (val uint64, loaded bool) {
 	return s.getMax(), true
 }
 
-func (s *MuxSet) getMin() (val uint64) {
-	return s.minVal.Load()
-}
-
-func (s *MuxSet) getMax() (val uint64) {
-	return s.maxVal.Load()
-}
-
 // TakeMin 获取并删除最小值
 func (s *MuxSet) TakeMin() (val uint64, loaded bool) {
 	if s.Empty() {
@@ -284,6 +282,11 @@ func (s *MuxSet) TakeMin() (val uint64, loaded bool) {
 	val = s.getMin()
 	idx, mod := decodeIdxMod(val)
 	s.data[idx] &^= (1 << mod)
+	if s.Empty() {
+		// 将最小最大值重置
+		s.resetMinMax()
+		return val, true
+	}
 
 	// 更新最小值
 	s.updateMin(int(idx))
@@ -305,6 +308,11 @@ func (s *MuxSet) TakeMax() (val uint64, loaded bool) {
 	val = s.getMax()
 	idx, mod := decodeIdxMod(val)
 	s.data[idx] &^= (1 << mod)
+	if s.Empty() {
+		// 将最小最大值重置
+		s.resetMinMax()
+		return val, true
+	}
 
 	// 更新最大值
 	s.updateMax(int(idx))
@@ -425,14 +433,12 @@ func (s *MuxSet) Union(other *MuxSet) *MuxSet {
 	for i, v := range other.data {
 		s.data[i] |= v
 	}
-	// 如果先解锁other，可能并发访问修改了最小最大值。
-	// 所以先更新最大最小值，再解锁 other
-	// 更新最大最小值
-	s.maxVal.Store(max(s.getMax(), other.getMax()))
-	s.minVal.Store(min(s.getMin(), other.getMin()))
 
 	// 重新计算count
 	s.recount()
+	s.maxVal.Store(max(s.getMax(), other.getMax()))
+	s.minVal.Store(min(s.getMin(), other.getMin()))
+
 	return s
 }
 
@@ -552,7 +558,11 @@ func (s *MuxSet) Complement(other *MuxSet) *MuxSet {
 func (s *MuxSet) recount() {
 	count := 0
 	for _, v := range s.data {
+		if v == 0 {
+			continue
+		}
 		count += bits.OnesCount64(v)
+
 	}
 	s.num.Store(uint32(count))
 }
@@ -579,20 +589,19 @@ func (s *MuxSet) IsSuperset(other *MuxSet) bool {
 		// }
 		return false
 	}
-	if other.getMax() > s.getMax() ||
-		other.getMin() < s.getMin() {
+	if s.getMax() < other.getMax() ||
+		s.getMin() > other.getMin() {
 		return false
 	}
 	// 按指针地址顺序加锁，小的先加锁防止死锁
 	unlock := lockBoth(s, other)
 	defer unlock()
 
-	if other.getMax() > s.getMax() ||
-		other.getMin() < s.getMin() {
+	if s.getMax() < other.getMax() ||
+		s.getMin() > other.getMin() {
 		return false
 	}
-
-	// 处理超出部分
+	// 处理超出部分,other超出部分如果有元素，则不是子集
 	if s.lenData < other.lenData {
 		for i := s.lenData; i < other.lenData; i++ {
 			if other.data[i] != 0 {

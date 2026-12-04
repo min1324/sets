@@ -22,7 +22,7 @@ func BenchmarkHas_MuxSet(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		var i uint64
 		for pb.Next() {
-			_ = s.Has(i & cap)
+			_ = s.Has(i)
 			i++
 		}
 	})
@@ -30,12 +30,12 @@ func BenchmarkHas_MuxSet(b *testing.B) {
 
 func BenchmarkAdd_MuxSet(b *testing.B) {
 	var s sets.MuxSet
-	s.Init(shortCap)
+	s.Init(cap)
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		var i uint64
 		for pb.Next() {
-			_ = s.Add(i & cap)
+			_ = s.Add(i)
 			i++
 		}
 	})
@@ -65,7 +65,7 @@ func BenchmarkRemove_MuxSet(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		var i uint64
 		for pb.Next() {
-			_ = s.Remove(i & cap)
+			_ = s.Remove(i)
 			i++
 		}
 	})
@@ -92,7 +92,6 @@ func BenchmarkMin_Best_MuxSet(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.Min()
-			s.Add(1)
 		}
 	})
 }
@@ -118,7 +117,6 @@ func BenchmarkMax_Best_MuxSet(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.Max()
-			s.Add(cap - 1)
 		}
 	})
 }

@@ -1,8 +1,6 @@
 package sets
 
-import (
-	"testing"
-)
+import "testing"
 
 func TestUnionScope(t *testing.T) {
 	type testTyp = int
@@ -43,6 +41,18 @@ func TestUnionScope(t *testing.T) {
 			}
 			got := UnionScope(&a, &b)
 			slice := got.Slice()
+			min, ok := got.Min()
+			max, ok := got.Max()
+			if !ok && got.Len() > 0 {
+				t.Errorf("got min or max error")
+			}
+			if min != tt.min {
+				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, &got.set)
+			}
+			if max != tt.max {
+				t.Errorf("got max error,got:%v, want:%v,%v", max, tt.max, slice)
+			}
+
 			for i := range slice {
 				if slice[i] != tt.want[i] {
 					t.Logf("a slice:%v", a.Slice())
@@ -50,22 +60,11 @@ func TestUnionScope(t *testing.T) {
 					t.Errorf("Equal() = %v, want %v", got.Slice(), tt.want)
 				}
 			}
-			min, ok := got.Min()
-			max, ok := got.Max()
-			if !ok && got.Len() > 0 {
-				t.Errorf("got min or max error")
-			}
-			if min != tt.min {
-				t.Errorf("got min error,got:%v, want:%v", min, tt.min)
-			}
-			if max != tt.max {
-				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
-			}
 		})
 	}
 }
 
-func TestMuxSet_Diff_Base_Equal(t *testing.T) {
+func TestInsertionScope(t *testing.T) {
 	type testTyp = int
 	tests := []struct {
 		name string // description of this test case
@@ -77,32 +76,189 @@ func TestMuxSet_Diff_Base_Equal(t *testing.T) {
 		addVal1 []testTyp
 		addVal2 []testTyp
 		// Named input parameters for target function.
-		want bool
+		want []testTyp
+		min  testTyp
+		max  testTyp
 	}{
 		// TODO: Add test cases.
-		// 不同基数测试
-		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, true},
-		{"非空对空集", 0, 1000, 500, 2000, []testTyp{300, 400, 500}, []testTyp{}, false},
-		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{300, 400, 500}, false},
-		{"非空相等情况", 0, 512, 65, 216, []testTyp{66, 67, 127, 128, 129, 215, 216}, []testTyp{66, 67, 127, 128, 129, 215, 216}, true},
-		{"非空不相等情况", 0, 512, 65, 216, []testTyp{63, 64, 65, 215, 216}, []testTyp{64, 65, 215, 216, 217}, false},
+		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, []testTyp{}, 0, 0},
+		{"非空对空集", 0, 1000, 500, 2000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, []testTyp{}, 0, 0},
+		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{500, 1001, 1002}, []testTyp{}, 0, 0},
+		{"非空相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{500, 1000}, 500, 1000},
+		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{500, 1000}, 500, 1000},
+		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{500}, 500, 500},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var src, dst Scope[testTyp]
-			src.InitRange(tt.min1, tt.max1)
-			dst.InitRange(tt.min2, tt.max2)
+			var a, b Scope[testTyp]
+			a.InitRange(tt.min1, tt.max1)
+			b.InitRange(tt.min2, tt.max2)
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.Equal(&dst)
-			if got != tt.want {
-				t.Logf("a slice:%v", src.Slice())
-				t.Logf("b slice:%v", dst.Slice())
-				t.Errorf("Equal() = %v, want %v", got, tt.want)
+			got := IntersectionScope(&a, &b)
+			min, ok := got.Min()
+			max, ok := got.Max()
+			slice := got.Slice()
+			if !ok && got.Len() > 0 {
+				t.Errorf("got min or max error")
+			}
+			if min != tt.min {
+				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, slice)
+			}
+			if max != tt.max {
+				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
+			}
+			if len(slice) != len(tt.want) {
+				t.Logf("a slice:%v", a.Slice())
+				t.Logf("b slice:%v", b.Slice())
+				t.Errorf("got slice length error,got:%v, want:%v,slice:%v", len(slice), len(tt.want), slice)
+			}
+
+			for i := range slice {
+				if slice[i] != tt.want[i] {
+					t.Logf("a slice:%v", a.Slice())
+					t.Logf("b slice:%v", b.Slice())
+					t.Errorf("Equal() = %v, want %v", got.Slice(), tt.want)
+				}
+			}
+		})
+	}
+}
+
+func TestDifferenceScope(t *testing.T) {
+	type testTyp = int
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		min1    uint64
+		max1    uint64
+		min2    uint64
+		max2    uint64
+		addVal1 []testTyp
+		addVal2 []testTyp
+		// Named input parameters for target function.
+		want []testTyp
+		min  testTyp
+		max  testTyp
+	}{
+		// TODO: Add test cases.
+		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, []testTyp{}, 0, 0},
+		{"非空对空集", 0, 1000, 500, 2000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, []testTyp{1, 2, 300, 400, 500}, 1, 500},
+		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{500, 1001, 1002}, []testTyp{}, 0, 0},
+		{"非空相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{}, 0, 0},
+		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{100, 200}, 100, 200},
+		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{}, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var a, b Scope[testTyp]
+			a.InitRange(tt.min1, tt.max1)
+			b.InitRange(tt.min2, tt.max2)
+			for _, v := range tt.addVal1 {
+				a.Add(v)
+			}
+			for _, v := range tt.addVal2 {
+				b.Add(v)
+			}
+			got := DifferenceScope(&a, &b)
+			min, ok := got.Min()
+			max, ok := got.Max()
+			slice := got.Slice()
+			if !ok && got.Len() > 0 {
+				t.Errorf("got min or max error")
+			}
+			if min != tt.min {
+				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, slice)
+			}
+			if max != tt.max {
+				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
+			}
+			if len(slice) != len(tt.want) {
+				t.Logf("a slice:%v", a.Slice())
+				t.Logf("b slice:%v", b.Slice())
+				t.Errorf("got slice length error,got:%v, want:%v,slice:%v", len(slice), len(tt.want), slice)
+			}
+
+			t.Logf("slice:%v", slice)
+			for i := range slice {
+				if slice[i] != tt.want[i] {
+					t.Logf("a slice:%v", a.Slice())
+					t.Logf("b slice:%v", b.Slice())
+					t.Errorf("Equal() = %v, want %v", got.Slice(), tt.want)
+				}
+			}
+		})
+	}
+}
+
+func TestComplementScope(t *testing.T) {
+	type testTyp = int
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		min1    uint64
+		max1    uint64
+		min2    uint64
+		max2    uint64
+		addVal1 []testTyp
+		addVal2 []testTyp
+		// Named input parameters for target function.
+		want []testTyp
+		min  testTyp
+		max  testTyp
+	}{
+		// TODO: Add test cases.
+		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, []testTyp{}, 0, 0},
+		{"非空对空集", 0, 1000, 500, 2000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, []testTyp{1, 2, 300, 400, 500}, 1, 500},
+		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{500, 1001, 1002}, []testTyp{500, 1001, 1002}, 500, 1002},
+		{"非空相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{}, 0, 0},
+		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 1000, 1001, 2000}, []testTyp{100, 200, 1001, 2000}, 100, 2000},
+		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{}, 0, 0},
+		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, []testTyp{500, 600}, 500, 600},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var a, b Scope[testTyp]
+			a.InitRange(tt.min1, tt.max1)
+			b.InitRange(tt.min2, tt.max2)
+			for _, v := range tt.addVal1 {
+				a.Add(v)
+			}
+			for _, v := range tt.addVal2 {
+				b.Add(v)
+			}
+			got := ComplementScope(&a, &b)
+			min, ok := got.Min()
+			max, ok := got.Max()
+			slice := got.Slice()
+			if !ok && got.Len() > 0 {
+				t.Errorf("got min or max error")
+			}
+			if min != tt.min {
+				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, slice)
+			}
+			if max != tt.max {
+				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
+			}
+			if len(slice) != len(tt.want) {
+				t.Logf("a slice:%v", a.Slice())
+				t.Logf("b slice:%v", b.Slice())
+				t.Errorf("got slice length error,got:%v, want:%v,slice:%v", len(slice), len(tt.want), slice)
+			}
+
+			for i := range slice {
+				if slice[i] != tt.want[i] {
+					t.Logf("a slice:%v", a.Slice())
+					t.Logf("b slice:%v", b.Slice())
+					t.Errorf("Equal() = %v, want %v", got.Slice(), tt.want)
+				}
 			}
 		})
 	}
@@ -124,11 +280,16 @@ func TestMuxSet_Diff_Base_SubSet(t *testing.T) {
 	}{
 		// TODO: Add test cases.
 		// 不同基数测试
-		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, true},
-		{"非空对空集", 0, 1000, 500, 2000, []testTyp{300, 400, 500}, []testTyp{}, false},
-		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{300, 400, 500}, true},
-		{"非空子集", 0, 512, 65, 216, []testTyp{66, 129, 215, 216}, []testTyp{66, 67, 127, 128, 129, 215, 216}, true},
-		{"非空非子集", 0, 512, 65, 216, []testTyp{63, 64, 216}, []testTyp{64, 65, 215, 216, 217}, false},
+		{"空集对空集-是", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, true},
+		{"非空对空集-否", 0, 1000, 500, 2000, []testTyp{300, 400, 500}, []testTyp{}, false},
+		{"空集对非空集-是", 0, 1000, 500, 2000, []testTyp{}, []testTyp{300, 400, 500}, true},
+		{"非空相等情况-是", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, true},
+		{"非空不相等情况--否", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 1000, 1001, 2000}, false},
+		{"非空不相等情况--是", 0, 1000, 500, 2000, []testTyp{500, 1000},
+			[]testTyp{500, 1000, 1001, 2000}, true},
+		{"只有一个元素--是", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, true},
+		{"只有一个元素--否", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -145,7 +306,7 @@ func TestMuxSet_Diff_Base_SubSet(t *testing.T) {
 			if got != tt.want {
 				t.Logf("a slice:%v", src.Slice())
 				t.Logf("b slice:%v", dst.Slice())
-				t.Errorf("Equal() = %v, want %v", got, tt.want)
+				t.Errorf("IsSubset() = %v, want %v", got, tt.want)
 			}
 		})
 	}

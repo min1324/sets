@@ -5,15 +5,76 @@ import (
 	"testing"
 )
 
-// func newSet() *Scope[uint64] {
-// 	var s Scope[uint64]
+// ============================ 核心函数测试 ============================
+
+func Test_decodeIdxMod(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		val   uint64
+		want  uint64
+		want2 uint64
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, got2 := decodeIdxMod(tt.val)
+			// TODO: update the condition below to compare got with tt.want.
+			if true {
+				t.Errorf("decodeIdxMod() = %v, want %v", got, tt.want)
+			}
+			if true {
+				t.Errorf("decodeIdxMod() = %v, want %v", got2, tt.want2)
+			}
+		})
+	}
+}
+
+func Test_encodeIdxMod(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		idx  uint64
+		mod  uint64
+		want uint64
+	}{
+		// TODO: Add test cases.
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := encodeIdxMod(tt.idx, tt.mod)
+			// TODO: update the condition below to compare got with tt.want.
+			if true {
+				t.Errorf("encodeIdxMod() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// ==================================================================================
+
+func newSet() *Scope[uint64] {
+	var s Scope[uint64]
+	return &s
+}
+
+// func newSet() *MuxSet {
+// 	var s MuxSet
 // 	return &s
 // }
 
-func newSet() *MuxSet {
-	var s MuxSet
-	return &s
-}
+// func TestFunc(t *testing.T) {
+// 	t.Logf("63:%v", 63>>6)
+// 	t.Logf("64:%v", 64>>6)
+
+// 	t.Logf("l,%v", bits.TrailingZeros64(1))
+
+// 	t.Logf("1,%v", encodeIdxMod(0, uint64(bits.TrailingZeros64(1))))
+// 	q, w := decodeIdxMod(1)
+// 	t.Logf("2,%v,%v", q, w)
+// 	t.Fail()
+// }
 
 func TestMuxSet_Add(t *testing.T) {
 	tests := []struct {
@@ -546,7 +607,9 @@ func TestMuxSet_Union(t *testing.T) {
 			got := a.Union(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
-				t.Errorf("Slice len err got= %v, want %v", len(gotSlice), len(tt.want))
+				t.Logf("slice1:%v", a.Slice())
+				t.Logf("slice2:%v", b.Slice())
+				t.Errorf("Slice len err got= %v, want %v,slice:%v", len(gotSlice), len(tt.want), gotSlice)
 			}
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
@@ -637,14 +700,16 @@ func TestMuxSet_Intersect(t *testing.T) {
 			got := a.Intersection(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
-				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
+				t.Logf("slice1:%v", a.Slice())
+				t.Logf("slice2:%v", b.Slice())
+				t.Errorf("Slice len err got= %v, want %v,slice:%v", len(gotSlice), len(tt.want), gotSlice)
 			}
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
 				if v != tt.want[i] {
 					t.Logf("slice1:%v", a.Slice())
 					t.Logf("slice2:%v", b.Slice())
-					t.Errorf("Intersect() = %v, want %v", gotSlice, tt.want)
+					t.Errorf("Intersect() = %v, want %v,%v", gotSlice, tt.want, gotSlice)
 				}
 			}
 		})
@@ -711,7 +776,9 @@ func TestMuxSet_Difference(t *testing.T) {
 			got := a.Difference(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
-				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
+				t.Logf("slice1:%v", a.Slice())
+				t.Logf("slice2:%v", b.Slice())
+				t.Errorf("Slice len err got= %v, want %v,slice:%v", len(gotSlice), len(tt.want), gotSlice)
 			}
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
@@ -784,7 +851,9 @@ func TestMuxSet_Complement(t *testing.T) {
 			got := a.Complement(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
-				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
+				t.Logf("slice1:%v", a.Slice())
+				t.Logf("slice2:%v", b.Slice())
+				t.Errorf("Slice len err got= %v, want %v,slice:%v", len(gotSlice), len(tt.want), gotSlice)
 			}
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
