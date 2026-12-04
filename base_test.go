@@ -311,3 +311,134 @@ func TestMuxSet_Diff_Base_SubSet(t *testing.T) {
 		})
 	}
 }
+
+func TestScope_BatchAdd(t *testing.T) {
+	type testTyp = int
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		min     uint64
+		max     uint64
+		addVal  []testTyp
+		wantval []testTyp
+		want    int
+	}{
+		// TODO: Add test cases.
+		{"空集", 0, 1000, []testTyp{}, []testTyp{}, 0},
+		{"非空集", 0, 1000, []testTyp{1, 2, 300, 400, 500}, []testTyp{1, 2, 300, 400, 500}, 5},
+		{"只有一个元素", 0, 1000, []testTyp{500}, []testTyp{500}, 1},
+		{"超出范围", 0, 1000, []testTyp{500, 1001, 1002}, []testTyp{500}, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// TODO: construct the receiver type.
+			var s Scope[testTyp]
+			s.InitRange(tt.min, tt.max)
+			got := s.BatchAdd(tt.addVal...)
+			slice := s.Slice()
+			if got != tt.want {
+				t.Errorf("BatchAdd() = %v, want %v,slice:%v", got, tt.want, slice)
+			}
+			if len(slice) != len(tt.wantval) {
+				t.Logf("a slice:%v", slice)
+				t.Errorf("got slice length error,got:%v, want:%v", len(slice), len(tt.wantval))
+			}
+			for i := range slice {
+				if slice[i] != tt.wantval[i] {
+					t.Logf("add slice:%v", slice)
+					t.Errorf("got slice error,got:%v, want:%v", slice[i], tt.wantval[i])
+				}
+			}
+		})
+	}
+}
+
+func TestScope_Contains(t *testing.T) {
+	type testTyp = int
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		min    uint64
+		max    uint64
+		addVal []testTyp
+		vals   []testTyp
+		want   bool
+	}{
+		// TODO: Add test cases.
+		{"空集对空集", 0, 1000, []testTyp{}, []testTyp{}, true},
+		{"非空对空集", 0, 1000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, true},
+		{"空集对非空集", 0, 1000, []testTyp{}, []testTyp{500, 1001, 1002}, false},
+		{"非空包含情况", 0, 1000, []testTyp{500, 1000}, []testTyp{500, 1000}, true},
+		{"非空不包含情况", 0, 1000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 1000, 1001, 2000}, false},
+		{"非空包含情况", 0, 1000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 1000}, true},
+		{"只有一个元素", 0, 1000, []testTyp{500}, []testTyp{500}, true},
+		{"只有一个元素", 0, 1000, []testTyp{500}, []testTyp{600}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// TODO: construct the receiver type.
+			var s Scope[testTyp]
+			s.InitRange(tt.min, tt.max)
+			if got := s.BatchAdd(tt.addVal...); got != len(tt.addVal) {
+				t.Errorf("BatchAdd() = %v, want %v,slice:%v", got, len(tt.addVal), s.Slice())
+			}
+			got := s.Contains(tt.vals...)
+			// TODO: update the condition below to compare got with tt.want.
+			if got != tt.want {
+				t.Errorf("Contains() = %v, want %v,slice:%v", got, tt.want, s.Slice())
+			}
+		})
+	}
+}
+
+func TestScope_BatchRemove(t *testing.T) {
+	type testTyp = int
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		min    uint64
+		max    uint64
+		addVal []testTyp
+		vals   []testTyp
+		res    []testTyp
+		want   int
+	}{
+		// TODO: Add test cases.
+		{"空集", 0, 1000, []testTyp{}, []testTyp{}, []testTyp{}, 0},
+		{"非空包含情况", 0, 1000, []testTyp{1, 2, 300, 400, 500}, []testTyp{300, 400, 500}, []testTyp{1, 2}, 3},
+		{"非空不包含情况", 0, 1000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{555, 556}, []testTyp{100, 200, 500, 1000}, 0},
+		{"非空包含情况", 0, 1000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 1000}, []testTyp{100, 200}, 2},
+		{"只有一个元素--是", 0, 1000, []testTyp{500}, []testTyp{500}, []testTyp{}, 1},
+		{"只有一个元素--否", 0, 1000, []testTyp{500}, []testTyp{600}, []testTyp{500}, 0},
+		{"超出范围", 0, 1000, []testTyp{500, 600, 700}, []testTyp{1100, 1200}, []testTyp{500, 600, 700}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// TODO: construct the receiver type.
+			var s Scope[testTyp]
+			s.InitRange(tt.min, tt.max)
+			s.BatchAdd(tt.addVal...)
+
+			got := s.BatchRemove(tt.vals...)
+			slice := s.Slice()
+			// TODO: update the condition below to compare got with tt.want.
+			if got != tt.want {
+				t.Errorf("Contains() = %v, want %v,slice:%v", got, tt.want, slice)
+			}
+			if len(slice) != len(tt.res) {
+				t.Logf("a slice:%v", slice)
+				t.Errorf("got slice length error,got:%v, want:%v", len(slice), len(tt.res))
+			}
+			for i := range slice {
+				if slice[i] != tt.res[i] {
+					t.Logf("add slice:%v", slice)
+					t.Errorf("got slice error,got:%v, want:%v", slice[i], tt.res[i])
+				}
+			}
+		})
+	}
+}

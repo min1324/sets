@@ -96,6 +96,31 @@ func (s *MuxSet) Has(val uint64) bool {
 	return s.data[idx]&(1<<mod) != 0
 }
 
+// Contains 判断 vals 是否全部存在
+func (s *MuxSet) Contains(vals ...uint64) bool {
+	if s.Empty() {
+		return false
+	}
+	if len(vals) == 0 {
+		return true
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.Empty() {
+		return false
+	}
+	for _, val := range vals {
+		idx, mod := decodeIdxMod(val)
+		if s.idxOverFlow(idx) {
+			return false
+		}
+		if s.data[idx]&(1<<mod) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *MuxSet) idxOverFlow(idx uint64) bool {
 	return idx >= s.lenData
 }

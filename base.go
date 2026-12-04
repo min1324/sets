@@ -121,6 +121,26 @@ func (s *Scope[T]) BatchRemove(vals ...T) int {
 	return s.set.BatchRemove(args...)
 }
 
+// Contains 判断集合中是否包含给定的值。
+// 只要有一个不是在范围内，则返回false
+func (s *Scope[T]) Contains(vals ...T) bool {
+	if len(vals) == 0 {
+		return true
+	}
+	if s.Empty() {
+		return false
+	}
+	var args = make([]uint64, 0, len(vals))
+	for i := range vals {
+		v := s.subBase(vals[i])
+		if v > s.max || v < s.min {
+			return false
+		}
+		args = append(args, v)
+	}
+	return s.set.Contains(args...)
+}
+
 func (s *Scope[T]) Has(val T) bool {
 	return s.set.Has(s.subBase(val))
 }
