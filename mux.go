@@ -412,13 +412,13 @@ func (s *MuxSet) Union(other *MuxSet) *MuxSet {
 		// s集并空集，或者并自身，则直接返回
 		return s
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := lockBoth(s, other)
+	defer unlock()
+
 	if s.data == nil {
 		s.initInLock(other.maxCap)
 	}
 
-	other.mu.RLock()
 	if s.lenData < other.lenData {
 		s.expandInLock(other.maxCap)
 	}
@@ -430,7 +430,7 @@ func (s *MuxSet) Union(other *MuxSet) *MuxSet {
 	// 更新最大最小值
 	s.maxVal.Store(max(s.getMax(), other.getMax()))
 	s.minVal.Store(min(s.getMin(), other.getMin()))
-	other.mu.RUnlock() // 先解锁 other
+
 	// 重新计算count
 	s.recount()
 	return s
@@ -454,22 +454,21 @@ func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 		s.Clear()
 		return s
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := lockBoth(s, other)
+	defer unlock()
+
 	// 如果 other 为 nil，则清空当前集合
 	if other.Empty() {
 		s.initInLock(s.maxCap)
 		return s
 	}
 
-	other.mu.RLock()
 	sLen := len(s.data)
 	oLen := len(other.data)
 	minLen := min(sLen, oLen)
 	for i := 0; i < minLen; i++ {
 		s.data[i] &= other.data[i]
 	}
-	other.mu.RUnlock() // 先解锁 other
 
 	// 清理多出的部分
 	if sLen > oLen {
@@ -500,19 +499,13 @@ func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
 	if s.getMax() < other.getMin() || s.getMin() > other.getMax() {
 		return s
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// if s.data == nil {
-	// 	s.initInLock(other.maxCap)
-	// 	return s
-	// }
+	unlock := lockBoth(s, other)
+	defer unlock()
 
-	other.mu.RLock()
 	minlen := min(len(s.data), len(other.data))
 	for i := 0; i < minlen; i++ {
 		s.data[i] &^= other.data[i]
 	}
-	other.mu.RUnlock() // 先解锁 other
 
 	s.recount()
 
@@ -534,20 +527,19 @@ func (s *MuxSet) Complement(other *MuxSet) *MuxSet {
 		s.Clear()
 		return s
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	unlock := lockBoth(s, other)
+	defer unlock()
+
 	if s.data == nil {
 		s.initInLock(other.maxCap)
 	}
 
-	other.mu.RLock()
 	if s.lenData < other.lenData {
 		s.expandInLock(other.maxCap)
 	}
 	for i, v := range other.data {
 		s.data[i] ^= v
 	}
-	other.mu.RUnlock() // 先解锁 other
 
 	// 重新计算count
 	s.recount()
@@ -592,19 +584,8 @@ func (s *MuxSet) IsSuperset(other *MuxSet) bool {
 		return false
 	}
 	// 按指针地址顺序加锁，小的先加锁防止死锁
-	ptrs := uintptr(unsafe.Pointer(s))
-	ptro := uintptr(unsafe.Pointer(other))
-	if ptrs < ptro {
-		s.mu.RLock()
-		defer s.mu.RUnlock()
-		other.mu.RLock()
-		defer other.mu.RUnlock()
-	} else {
-		other.mu.RLock()
-		defer other.mu.RUnlock()
-		s.mu.RLock()
-		defer s.mu.RUnlock()
-	}
+	unlock := lockBoth(s, other)
+	defer unlock()
 
 	if other.getMax() > s.getMax() ||
 		other.getMin() < s.getMin() {
@@ -667,19 +648,9 @@ func (s *MuxSet) Equal(other *MuxSet) bool {
 	}
 
 	// 按指针地址顺序加锁，小的先加锁防止死锁
-	ptrs := uintptr(unsafe.Pointer(s))
-	ptro := uintptr(unsafe.Pointer(other))
-	if ptrs < ptro {
-		s.mu.RLock()
-		defer s.mu.RUnlock()
-		other.mu.RLock()
-		defer other.mu.RUnlock()
-	} else {
-		other.mu.RLock()
-		defer other.mu.RUnlock()
-		s.mu.RLock()
-		defer s.mu.RUnlock()
-	}
+	unlock := lockBoth(s, other)
+	defer unlock()
+
 	// dobul check
 	if s.Empty() != other.Empty() {
 		return false
@@ -796,6 +767,25 @@ func Complement(a, b *MuxSet) *MuxSet {
 		return &c
 	}
 	return a.Clone().Complement(b)
+}
+
+func lockBoth(a, b *MuxSet) (unlock func()) {
+	ptra := uintptr(unsafe.Pointer(&a.mu))
+	ptrb := uintptr(unsafe.Pointer(&b.mu))
+	if ptra < ptrb {
+		a.mu.Lock()
+		b.mu.Lock()
+		return func() {
+			b.mu.Unlock()
+			a.mu.Unlock()
+		}
+	}
+	b.mu.Lock()
+	a.mu.Lock()
+	return func() {
+		a.mu.Unlock()
+		b.mu.Unlock()
+	}
 }
 
 // // 分块处理 a和b 公共部分元素，如果有一个不满足条件，则返回false

@@ -3,6 +3,7 @@ package sets
 import (
 	"math/bits"
 	"sync"
+	"unsafe"
 
 	"golang.org/x/exp/constraints"
 )
@@ -146,30 +147,31 @@ func (s *Scope[T]) Equal(other *Scope[T]) bool {
 	if s.Empty() {
 		return false
 	}
+	if s.Len() != other.Len() {
+		return false
+	}
 	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
 	if addBase[uint64](s.set.getMax(), s.base) != addBase[uint64](other.set.getMax(), other.base) ||
 		addBase[uint64](s.set.getMin(), s.base) != addBase[uint64](other.set.getMin(), other.base) {
-		return false
-	}
-	if s.Len() != other.Len() {
 		return false
 	}
 	if s.base == other.base {
 		// 如果基数相同，则直接判断
 		return s.set.Equal(&other.set)
 	}
-	// 如果基数不同，则转成相同基数
+
+	// 如果基数不同，只需逐个比较
 	a, b := s.Slice(), other.Slice()
+	if len(a) != len(b) {
+		return false
+	}
 	minLen := min(len(a), len(b))
 	for i := 0; i < minLen; i++ {
 		if a[i] != b[i] {
 			return false
 		}
 	}
-	if len(a) == len(b) {
-		return true
-	}
-	return false
+	return true
 }
 
 // IsSubset 判断 set 是否是 other 的子集
@@ -328,9 +330,10 @@ func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if a.base == b.base {
 		return a.Clone().Union(b)
 	}
-	// lock
-	a.set.mu.Lock()
-	b.set.mu.Lock()
+
+	// 按指针地址顺序加锁，小的先加锁防止死锁
+	unlock := lockBothScope(a, b)
+	defer unlock()
 
 	// 基数不同，以最小的为基数
 	amin, amax := a.min, a.max
@@ -349,9 +352,6 @@ func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	for i := range b.set.data {
 		c.set.data[i+bshift] |= b.set.data[i]
 	}
-	// unlock
-	b.set.mu.Unlock()
-	a.set.mu.Unlock()
 
 	c.set.recount()
 	c.set.updateMax(int(c.set.lenData - 1))
@@ -376,7 +376,7 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 		return a.Clone()
 	}
 	if a.base == b.base {
-		return a.Clone().Union(b)
+		return a.Clone().Intersection(b)
 	}
 
 	// 快速判断a和b是否有交集
@@ -388,26 +388,28 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	}
 
 	// 基数不同，以a为基数
-	c := a.Clone()
+	unlock := lockBothScope(a, b)
+	defer unlock()
 
-	b.set.mu.Lock()
+	var c Scope[T]
+	c.InitRange(a.min, a.max)
+	copy(c.set.data, a.set.data)
 	if c.base > b.base {
 		shift := (c.base - b.base) >> muxShift
 		for i := shift; i < b.set.lenData; i++ {
-			c.set.data[i-shift] &^= b.set.data[i]
+			c.set.data[i-shift] &= b.set.data[i]
 		}
 	} else {
 		shift := (b.base - c.base) >> muxShift
 		for i := shift; i < c.set.lenData; i++ {
-			c.set.data[i] &^= b.set.data[i-shift]
+			c.set.data[i] &= b.set.data[i-shift]
 		}
 	}
-	b.set.mu.Unlock()
 
 	c.set.recount()
 	c.set.updateMax(int(c.set.lenData - 1))
 	c.set.updateMin(0)
-	return c
+	return &c
 }
 
 // DifferenceScope 差集
@@ -442,10 +444,13 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	}
 
 	// 基数不同，以a为基数
-	c := a.Clone()
+	unlock := lockBothScope(a, b)
+	defer unlock()
 
-	// lock
-	b.set.mu.Lock()
+	var c Scope[T]
+	c.InitRange(a.min, a.max)
+	copy(c.set.data, a.set.data)
+
 	if c.base > b.base {
 		shift := (c.base - b.base) >> muxShift
 		for i := shift; i < b.set.lenData; i++ {
@@ -457,13 +462,11 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 			c.set.data[i] &^= b.set.data[i-shift]
 		}
 	}
-	// 提前解锁
-	b.set.mu.Unlock()
 
 	c.set.recount()
 	c.set.updateMax(int(c.set.lenData - 1))
 	c.set.updateMin(0)
-	return c
+	return &c
 }
 
 // ComplementScope 对称差集
@@ -488,11 +491,11 @@ func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 		return &c
 	}
 	if a.base == b.base {
-		return a.Clone().Union(b)
+		return a.Clone().Complement(b)
 	}
 	// lock
-	a.set.mu.Lock()
-	b.set.mu.Lock()
+	unlock := lockBothScope(a, b)
+	defer unlock()
 
 	// 基数不同，以最小的为基数
 	amin, amax := a.min, a.max
@@ -511,12 +514,28 @@ func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	for i := range b.set.data {
 		c.set.data[i+bshift] ^= b.set.data[i]
 	}
-	// unlock
-	b.set.mu.Unlock()
-	a.set.mu.Unlock()
 
 	c.set.recount()
 	c.set.updateMax(int(c.set.lenData - 1))
 	c.set.updateMin(0)
 	return &c
+}
+
+func lockBothScope[T constraints.Integer](a, b *Scope[T]) (unlock func()) {
+	ptra := uintptr(unsafe.Pointer(&a.set.mu))
+	ptrb := uintptr(unsafe.Pointer(&b.set.mu))
+	if ptra < ptrb {
+		a.set.mu.Lock()
+		b.set.mu.Lock()
+		return func() {
+			b.set.mu.Unlock()
+			a.set.mu.Unlock()
+		}
+	}
+	b.set.mu.Lock()
+	a.set.mu.Lock()
+	return func() {
+		a.set.mu.Unlock()
+		b.set.mu.Unlock()
+	}
 }
