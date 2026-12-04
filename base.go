@@ -70,6 +70,57 @@ func (s *Scope[T]) Add(val T) bool {
 	return s.set.Add(s.subBase(val))
 }
 
+func (s *Scope[T]) BatchAdd(vals ...T) int {
+	if len(vals) == 0 {
+		return 0
+	}
+	var args = make([]uint64, 0, len(vals))
+	if s.max == 0 {
+		var maxVal uint64
+		for i := range vals {
+			v := s.subBase(vals[i])
+			args[i] = v
+			if v > maxVal {
+				maxVal = v
+			}
+		}
+		s.Init(maxVal)
+	} else {
+		actual := 0
+		for i := range vals {
+			v := s.subBase(vals[i])
+			if v > s.max || v < s.min {
+				continue
+			}
+			args = append(args, v)
+			actual++
+		}
+		args = args[:actual]
+	}
+	return s.set.BatchAdd(args...)
+}
+
+func (s *Scope[T]) BatchRemove(vals ...T) int {
+	if len(vals) == 0 || s.Empty() {
+		return 0
+	}
+	actual := 0
+	var args = make([]uint64, 0, len(vals))
+	for i := range vals {
+		v := s.subBase(vals[i])
+		if v > s.max || v < s.min {
+			continue
+		}
+		args = append(args, v)
+		actual++
+	}
+	if actual == 0 {
+		return 0
+	}
+	args = args[:actual]
+	return s.set.BatchRemove(args...)
+}
+
 func (s *Scope[T]) Has(val T) bool {
 	return s.set.Has(s.subBase(val))
 }
