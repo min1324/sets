@@ -406,8 +406,7 @@ func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	}
 
 	c.set.recount()
-	c.set.updateMax(int(c.set.lenData - 1))
-	c.set.updateMin(0)
+	c.set.updateMinMax()
 	return &c
 }
 
@@ -459,8 +458,7 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	}
 
 	c.set.recount()
-	c.set.updateMax(int(c.set.lenData - 1))
-	c.set.updateMin(0)
+	c.set.updateMinMax()
 	return &c
 }
 
@@ -517,8 +515,7 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	}
 
 	c.set.recount()
-	c.set.updateMax(int(c.set.lenData - 1))
-	c.set.updateMin(0)
+	c.set.updateMinMax()
 	return &c
 }
 
@@ -569,8 +566,7 @@ func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	}
 
 	c.set.recount()
-	c.set.updateMax(int(c.set.lenData - 1))
-	c.set.updateMin(0)
+	c.set.updateMinMax()
 	return &c
 }
 

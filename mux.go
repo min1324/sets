@@ -292,6 +292,39 @@ func (s *MuxSet) resetMinMax() {
 	s.minVal.Store(s.maxCap)
 }
 
+// 同时更新最小最大值
+func (s *MuxSet) updateMinMax() {
+	if s.num.Load() == 0 && s.maxCap != 0 {
+		s.resetMinMax()
+		return
+	}
+	// num!=0,表示data中至少有一个元素
+	minIdx := 0
+	for i := 0; i < int(s.lenData); i++ {
+		v := s.data[i]
+		if v != 0 {
+			s.minVal.Store(encodeIdxMod(uint64(i), uint64(bits.TrailingZeros64(v))))
+			minIdx = i
+			break
+		}
+	}
+	// 只有一个元素，最大最小值都是该元素
+	if s.num.Load() == 1 {
+		s.maxVal.Store(s.minVal.Load())
+		return
+	}
+	for i := int(s.lenData) - 1; i >= minIdx; i-- {
+		v := s.data[i]
+		if v != 0 {
+			s.maxVal.Store(encodeIdxMod(uint64(i), uint64(63-bits.LeadingZeros64(v))))
+			return
+		}
+	}
+	// if not found,do nothing
+	// s.maxVal.Store(0)
+	// s.minVal.Store(s.maxCap)
+}
+
 // 从 s.data[begin] 开始更新最小值,返回最后一个非0元素的下标
 func (s *MuxSet) updateMin(begin int) (last int) {
 	for i := begin; i < int(s.lenData); i++ {
@@ -301,13 +334,6 @@ func (s *MuxSet) updateMin(begin int) (last int) {
 			return i
 		}
 	}
-	// for i := 0; i < begin; i++ {
-	// 	v := s.data[i]
-	// 	if v != 0 {
-	// 		s.minVal = toValue(uint64(i), uint64(bits.TrailingZeros64(v)))
-	// 		return
-	// 	}
-	// }
 	// if not found
 	s.minVal.Store(s.maxCap)
 	return int(s.lenData) - 1
@@ -324,13 +350,6 @@ func (s *MuxSet) updateMax(begin int) (last int) {
 			return i
 		}
 	}
-	// for i := int(s.lenData) - 1; i >= begin; i-- {
-	// 	v := s.data[i]
-	// 	if v != 0 {
-	// 		s.maxVal = toValue(uint64(i), uint64(63-bits.LeadingZeros64(v)))
-	// 		return
-	// 	}
-	// }
 	// if not found
 	s.maxVal.Store(0)
 	return 0
@@ -568,8 +587,7 @@ func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 	}
 	s.recount()
 	// 更新最大最小值
-	s.updateMax(int(s.lenData) - 1)
-	s.updateMin(0)
+	s.updateMinMax()
 	return s
 }
 
@@ -600,8 +618,7 @@ func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
 	s.recount()
 
 	// 更新最大最小值
-	s.updateMax(int(s.lenData) - 1)
-	s.updateMin(0)
+	s.updateMinMax()
 	return s
 }
 
@@ -634,8 +651,7 @@ func (s *MuxSet) Complement(other *MuxSet) *MuxSet {
 	// 重新计算count
 	s.recount()
 	// 更新最大最小值
-	s.updateMax(int(s.lenData) - 1)
-	s.updateMin(0)
+	s.updateMinMax()
 	return s
 }
 
