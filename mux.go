@@ -97,12 +97,14 @@ func (s *MuxSet) Has(val uint64) bool {
 }
 
 // Contains 判断 vals 是否全部存在
+// 如果 vals 为空，则返回 true.
+// 空集是任何集合的子集。
 func (s *MuxSet) Contains(vals ...uint64) bool {
-	if s.Empty() {
-		return false
-	}
 	if len(vals) == 0 {
 		return true
+	}
+	if s.Empty() {
+		return false
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()

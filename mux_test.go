@@ -1287,3 +1287,36 @@ func TestMuxSet_BatchRemove(t *testing.T) {
 		})
 	}
 }
+
+func TestMuxSet_Contains(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		cap uint64
+		// Named input parameters for target function.
+		addVal1 []uint64
+		wantval []uint64
+		want    bool
+	}{
+		// TODO: Add test cases.
+		{"空集查找空集,返回false", 0, []uint64{}, []uint64{}, true},
+		{"空集查找非空集,返回false", 5, []uint64{}, []uint64{1, 2, 3}, false},
+		{"非空集查找空集,返回false", 5, []uint64{1, 2, 3}, []uint64{}, true},
+		{"查找存在的元素,返回true", 10, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3}, true},
+		{"查找不存在的元素,返回false", 10, []uint64{1, 2, 3}, []uint64{3, 5, 6}, false},
+		{"查找部分超容量的元素,返回false", 5, []uint64{1, 2, 3}, []uint64{6, 7, 8, 9}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := NewMuxSet(tt.cap)
+			for _, v := range tt.addVal1 {
+				s.Add(v)
+			}
+			got := s.Contains(tt.wantval...)
+			// TODO: update the condition below to compare got with tt.want.
+			if got != tt.want {
+				t.Errorf("Contains() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

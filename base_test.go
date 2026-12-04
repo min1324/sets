@@ -27,6 +27,9 @@ func TestUnionScope(t *testing.T) {
 		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
 			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{100, 200, 500, 600, 1000, 1001, 2000}, 100, 2000},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{500}, 500, 500},
+
+		// 更换范围
+		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{400, 500, 600, 1000, 2000}, 400, 2000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -62,6 +65,16 @@ func TestUnionScope(t *testing.T) {
 			}
 		})
 	}
+	// 与自身求并集
+	var a Scope[testTyp]
+	a.InitRange(0, 1000)
+	for i := 0; i < 1000; i++ {
+		a.Add(i)
+	}
+	got := UnionScope(&a, &a)
+	if got.Len() != 1000 {
+		t.Errorf("UnionScope(a,a) got len error,got:%v, want:%v", got.Len(), 1000)
+	}
 }
 
 func TestInsertionScope(t *testing.T) {
@@ -88,6 +101,9 @@ func TestInsertionScope(t *testing.T) {
 		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
 			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{500, 1000}, 500, 1000},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{500}, 500, 500},
+
+		// 更换范围
+		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{500, 1000}, 500, 1000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -128,6 +144,16 @@ func TestInsertionScope(t *testing.T) {
 			}
 		})
 	}
+	// 与自身求交集
+	var a Scope[testTyp]
+	a.InitRange(0, 1000)
+	for i := 0; i < 1000; i++ {
+		a.Add(i)
+	}
+	got := IntersectionScope(&a, &a)
+	if got.Len() != 1000 {
+		t.Errorf("IntersectionScope(a,a) got len error,got:%v, want:%v", got.Len(), 1000)
+	}
 }
 
 func TestDifferenceScope(t *testing.T) {
@@ -154,6 +180,9 @@ func TestDifferenceScope(t *testing.T) {
 		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
 			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{100, 200}, 100, 200},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{}, 0, 0},
+
+		// 更换范围
+		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{600, 2000}, 600, 2000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -195,6 +224,16 @@ func TestDifferenceScope(t *testing.T) {
 			}
 		})
 	}
+	// 与自身求差集
+	var a Scope[testTyp]
+	a.InitRange(0, 1000)
+	for i := 0; i < 1000; i++ {
+		a.Add(i)
+	}
+	got := DifferenceScope(&a, &a)
+	if got.Len() != 0 {
+		t.Errorf("DifferenceScope(a,a) got len error,got:%v, want:%v", got.Len(), 0)
+	}
 }
 
 func TestComplementScope(t *testing.T) {
@@ -222,6 +261,9 @@ func TestComplementScope(t *testing.T) {
 			[]testTyp{500, 1000, 1001, 2000}, []testTyp{100, 200, 1001, 2000}, 100, 2000},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{}, 0, 0},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, []testTyp{500, 600}, 500, 600},
+
+		// 更换范围
+		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{400, 600, 2000}, 400, 2000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -261,6 +303,16 @@ func TestComplementScope(t *testing.T) {
 				}
 			}
 		})
+	}
+	// 与自身求补集
+	var a Scope[testTyp]
+	a.InitRange(0, 1000)
+	for i := 0; i < 1000; i++ {
+		a.Add(i)
+	}
+	got := ComplementScope(&a, &a)
+	if got.Len() != 0 {
+		t.Errorf("ComplementScope(a,a) got len error,got:%v, want:%v", got.Len(), 0)
 	}
 }
 
@@ -387,7 +439,7 @@ func TestScope_Contains(t *testing.T) {
 			got := s.Contains(tt.vals...)
 			// TODO: update the condition below to compare got with tt.want.
 			if got != tt.want {
-				t.Errorf("Contains() = %v, want %v,slice:%v", got, tt.want, s.Slice())
+				t.Errorf("Contains() = %v, want %v", got, tt.want)
 			}
 		})
 	}
