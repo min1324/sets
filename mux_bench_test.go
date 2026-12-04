@@ -84,7 +84,7 @@ func BenchmarkMin_Empty_MuxSet(b *testing.B) {
 	})
 }
 
-func BenchmarkMin_Best_MuxSet(b *testing.B) {
+func BenchmarkMin_MuxSet(b *testing.B) {
 	var s sets.MuxSet
 	s.Init(cap)
 	s.Add(1)
@@ -109,7 +109,7 @@ func BenchmarkMax_Empty_MuxSet(b *testing.B) {
 	})
 }
 
-func BenchmarkMax_Best_MuxSet(b *testing.B) {
+func BenchmarkMax_MuxSet(b *testing.B) {
 	var s sets.MuxSet
 	s.Init(cap)
 	s.Add(cap - 1)
@@ -131,20 +131,7 @@ func BenchmarkTakeMin_MuxSet(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.TakeMin()
-		}
-	})
-}
-
-func BenchmarkTakeMin_Best_MuxSet(b *testing.B) {
-	var s sets.MuxSet
-	s.Init(cap)
-	s.Add(cap)
-	s.Add(cap - 1)
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			_, _ = s.TakeMin()
-			s.Add(cap)
+			s.Add(cap >> 1)
 		}
 	})
 }
@@ -176,12 +163,12 @@ func BenchmarkTakeMax_MuxSet(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.TakeMax()
-			s.Add(1)
+			s.Add(cap >> 1)
 		}
 	})
 }
 
-func BenchmarkCopy_MuxSet(b *testing.B) {
+func BenchmarkClone_MuxSet(b *testing.B) {
 	var s sets.MuxSet
 	s.Init(shortCap)
 	for i := 0; i < shortCap; i++ {
@@ -190,7 +177,22 @@ func BenchmarkCopy_MuxSet(b *testing.B) {
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_ = s.Clone()
+			a := s.Clone()
+			_ = a
+		}
+	})
+}
+
+func BenchmarkSlice_MuxSet(b *testing.B) {
+	var s sets.MuxSet
+	s.Init(shortCap)
+	for i := 0; i < shortCap; i++ {
+		s.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = s.Slice()
 		}
 	})
 }
@@ -261,6 +263,38 @@ func BenchmarkComplement_Mux(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			sets.Complement(s, t)
+		}
+	})
+}
+
+func BenchmarkEqual_Mux(b *testing.B) {
+	var s, t sets.MuxSet
+	s.Init(shortCap)
+	t.Init(shortCap)
+	for i := 0; i < shortCap; i++ {
+		s.Add(uint64(i))
+		t.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = s.Equal(&t)
+		}
+	})
+}
+
+func BenchmarkIsSubSet_Mux(b *testing.B) {
+	var s, t sets.MuxSet
+	s.Init(shortCap)
+	t.Init(shortCap)
+	for i := 0; i < shortCap; i++ {
+		s.Add(uint64(i))
+		t.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = s.IsSubset(&t)
 		}
 	})
 }

@@ -70,7 +70,7 @@ func BenchmarkMin_Empty_Scope(b *testing.B) {
 	})
 }
 
-func BenchmarkMin_Best_Scope(b *testing.B) {
+func BenchmarkMin_Scope(b *testing.B) {
 	s := newSet()
 	s.Init(cap)
 	s.Add(1)
@@ -95,7 +95,7 @@ func BenchmarkMax_Empty_Scope(b *testing.B) {
 	})
 }
 
-func BenchmarkMax_Best_Scope(b *testing.B) {
+func BenchmarkMax_Scope(b *testing.B) {
 	s := newSet()
 	s.Init(cap)
 	s.Add(cap - 1)
@@ -117,20 +117,7 @@ func BenchmarkTakeMin_Scope(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.TakeMin()
-		}
-	})
-}
-
-func BenchmarkTakeMin_Best_Scope(b *testing.B) {
-	s := newSet()
-	s.Init(cap)
-	s.Add(cap)
-	s.Add(cap - 1)
-	b.ResetTimer()
-	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() {
-			_, _ = s.TakeMin()
-			s.Add(cap)
+			s.Add(cap >> 1)
 		}
 	})
 }
@@ -162,12 +149,12 @@ func BenchmarkTakeMax_Scope(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			_, _ = s.TakeMax()
-			s.Add(1)
+			s.Add(cap >> 1)
 		}
 	})
 }
 
-func BenchmarkCopy_Scope(b *testing.B) {
+func BenchmarkClone_Scope(b *testing.B) {
 	s := newSet()
 	s.Init(shortCap)
 	for i := 0; i < shortCap; i++ {
@@ -176,7 +163,22 @@ func BenchmarkCopy_Scope(b *testing.B) {
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
-			_ = s.Clone()
+			a := s.Clone()
+			_ = a
+		}
+	})
+}
+
+func BenchmarkSlice_Scope(b *testing.B) {
+	s := newSet()
+	s.Init(shortCap)
+	for i := 0; i < shortCap; i++ {
+		s.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = s.Slice()
 		}
 	})
 }
@@ -194,6 +196,8 @@ func BenchmarkClean_Scope(b *testing.B) {
 		}
 	})
 }
+
+// =======================================================================
 
 func newFactorScope() (a, b *sets.Scope[uint64]) {
 	var s, t sets.Scope[uint64]
@@ -245,6 +249,38 @@ func BenchmarkComplement_Scope(b *testing.B) {
 	b.RunParallel(func(pb *testing.PB) {
 		for pb.Next() {
 			sets.ComplementScope(s, t)
+		}
+	})
+}
+
+func BenchmarkEqual_Scope(b *testing.B) {
+	var s, t sets.Scope[uint64]
+	s.Init(shortCap)
+	t.Init(shortCap)
+	for i := 0; i < shortCap; i++ {
+		s.Add(uint64(i))
+		t.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = s.Equal(&t)
+		}
+	})
+}
+
+func BenchmarkIsSubSet_Scope(b *testing.B) {
+	var s, t sets.Scope[uint64]
+	s.Init(shortCap)
+	t.Init(shortCap)
+	for i := 0; i < shortCap; i++ {
+		s.Add(uint64(i))
+		t.Add(uint64(i))
+	}
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			_ = s.IsSubset(&t)
 		}
 	})
 }

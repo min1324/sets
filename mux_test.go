@@ -663,7 +663,7 @@ func TestMuxSet_Union(t *testing.T) {
 	}
 }
 
-func TestMuxSet_Intersect(t *testing.T) {
+func TestMuxSet_Intersection(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for receiver constructor.
@@ -681,6 +681,9 @@ func TestMuxSet_Intersect(t *testing.T) {
 		{"非空对非空集进行交集,返回交集", 5, 5, []uint64{1, 2, 3, 4}, []uint64{1, 2, 3, 5}, []uint64{1, 2, 3}},
 		{"对自己进行交集,返回自己", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
 		{"不同容量进行交集,返回交集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{22, 52, 82, 102, 122, 192}, []uint64{22, 52, 82}},
+
+		// 没有交集
+		{"不同容量-非超集", 1000, 2000, []uint64{1, 2, 500}, []uint64{600, 601, 1000}, []uint64{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -999,6 +1002,7 @@ func TestInsertion(t *testing.T) {
 		{"非空对非空集进行交集,返回交集", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
 		{"对自己进行交集,返回自己", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
 		{"不同容量进行交集,返回交集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{22, 52, 82, 102, 122, 192}, []uint64{22, 52, 82}},
+		{"不同容量进行交集,返回交集", 200, 100, []uint64{10, 20, 100, 150, 200}, []uint64{10, 20, 30, 50, 100}, []uint64{10, 20, 100}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1242,6 +1246,23 @@ func TestMuxSet_BatchAdd(t *testing.T) {
 			}
 		})
 	}
+	// 扩容测试
+	var a MuxSet
+	a.Expand(true)
+	a.Init(2)
+	a.BatchAdd(100, 101, 102, 103, 104, 105, 106, 107, 108, 109)
+	if a.Len() != 10 {
+		t.Fatalf("BatchAdd() = %v, want %v", a.Len(), 10)
+	}
+	slice := a.Slice()
+	if len(slice) != 10 {
+		t.Fatalf("BatchAdd() = %v, want %v", len(slice), 10)
+	}
+	for i, v := range slice {
+		if v != uint64(i+100) {
+			t.Fatalf("BatchAdd() = %v, want %v", slice, []uint64{100, 101, 102, 103, 104, 105, 106, 107, 108, 109})
+		}
+	}
 }
 
 func TestMuxSet_BatchRemove(t *testing.T) {
@@ -1318,5 +1339,26 @@ func TestMuxSet_Contains(t *testing.T) {
 				t.Errorf("Contains() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestMuxSet_DiffCap_Equal(t *testing.T) {
+	var a, b MuxSet
+	a.Init(1 << 8)
+	b.Init(1 << 10)
+	for i := 1 << 4; i < 1<<8; i++ {
+		a.Add(uint64(i))
+		b.Add(uint64(i))
+	}
+	if !a.Equal(&b) {
+		t.Errorf("Equal() = %v, want %v", false, true)
+	}
+	a.BatchRemove(1<<5, 1<<6)
+	if a.Equal(&b) {
+		t.Errorf("Equal() = %v, want %v", true, false)
+	}
+	b.BatchRemove(1<<5, 1<<6)
+	if !b.Equal(&a) {
+		t.Errorf("Equal() = %v, want %v", false, true)
 	}
 }

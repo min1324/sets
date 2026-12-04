@@ -104,6 +104,7 @@ func TestInsertionScope(t *testing.T) {
 
 		// 更换范围
 		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{500, 1000}, 500, 1000},
+		{"没有交集情况", 500, 2000, 0, 1000, []testTyp{1000, 1100, 2000}, []testTyp{400, 500}, []testTyp{}, 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,10 +124,10 @@ func TestInsertionScope(t *testing.T) {
 			if !ok && got.Len() > 0 {
 				t.Errorf("got min or max error")
 			}
-			if min != tt.min {
-				t.Errorf("got min error,got:%v, want:%v,%v", min, tt.min, slice)
+			if min != tt.min && ok {
+				t.Errorf("got min error,got:%v, want:%v", min, tt.min)
 			}
-			if max != tt.max {
+			if max != tt.max && ok {
 				t.Errorf("got max error,got:%v, want:%v", max, tt.max)
 			}
 			if len(slice) != len(tt.want) {
@@ -183,6 +184,8 @@ func TestDifferenceScope(t *testing.T) {
 
 		// 更换范围
 		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{600, 2000}, 600, 2000},
+		{"没有交集情况", 500, 2000, 200, 1000, []testTyp{1000, 1100, 2000}, []testTyp{400, 500}, []testTyp{1000, 1100, 2000}, 1000, 2000},
+		{"空集", 500, 2000, 200, 1000, []testTyp{}, []testTyp{400, 500}, []testTyp{}, 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -342,6 +345,10 @@ func TestMuxSet_Diff_Base_SubSet(t *testing.T) {
 			[]testTyp{500, 1000, 1001, 2000}, true},
 		{"只有一个元素--是", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, true},
 		{"只有一个元素--否", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, false},
+
+		// 更换范围
+		{"非空不相等情况--是", 500, 2000, 0, 1000, []testTyp{500, 600}, []testTyp{400, 500, 600, 1000}, true},
+		{"非空不相等情况--否", 500, 2000, 0, 1000, []testTyp{500, 1000, 2000}, []testTyp{400, 500, 1000}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -380,6 +387,8 @@ func TestScope_BatchAdd(t *testing.T) {
 		{"非空集", 0, 1000, []testTyp{1, 2, 300, 400, 500}, []testTyp{1, 2, 300, 400, 500}, 5},
 		{"只有一个元素", 0, 1000, []testTyp{500}, []testTyp{500}, 1},
 		{"超出范围", 0, 1000, []testTyp{500, 1001, 1002}, []testTyp{500}, 1},
+
+		{"基数不为0", 800, 1200, []testTyp{800, 900, 1000, 1100, 1200}, []testTyp{800, 900, 1000, 1100, 1200}, 5},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -402,6 +411,16 @@ func TestScope_BatchAdd(t *testing.T) {
 				}
 			}
 		})
+	}
+	// 未初始化批量入队
+	var s Scope[int]
+	got := s.BatchAdd(1, 2, 3, 20, 50, 100, 120)
+	if got != 7 {
+		t.Errorf("BatchAdd() = %v, want %v", got, 7)
+	}
+	slice := s.Slice()
+	if len(slice) != 7 {
+		t.Errorf("got slice length error,got:%v, want:{1, 2, 3, 20, 50, 100, 120}", len(slice))
 	}
 }
 
@@ -427,6 +446,10 @@ func TestScope_Contains(t *testing.T) {
 			[]testTyp{500, 1000}, true},
 		{"只有一个元素", 0, 1000, []testTyp{500}, []testTyp{500}, true},
 		{"只有一个元素", 0, 1000, []testTyp{500}, []testTyp{600}, false},
+
+		// 基数不为0
+		{"基数不为0", 800, 1200, []testTyp{800, 900, 1000, 1100, 1200}, []testTyp{800, 900, 1000}, true},
+		{"基数不为0", 800, 1200, []testTyp{800, 900, 1000, 1100, 1200}, []testTyp{800, 900, 1001}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -467,6 +490,10 @@ func TestScope_BatchRemove(t *testing.T) {
 		{"只有一个元素--是", 0, 1000, []testTyp{500}, []testTyp{500}, []testTyp{}, 1},
 		{"只有一个元素--否", 0, 1000, []testTyp{500}, []testTyp{600}, []testTyp{500}, 0},
 		{"超出范围", 0, 1000, []testTyp{500, 600, 700}, []testTyp{1100, 1200}, []testTyp{500, 600, 700}, 0},
+
+		// 基数不为0
+		{"基数不为0", 800, 1200, []testTyp{800, 900, 1000, 1100, 1200}, []testTyp{800, 900, 1000}, []testTyp{1100, 1200}, 3},
+		{"基数不为0", 800, 1200, []testTyp{800, 900, 1000, 1100, 1200}, []testTyp{800, 900, 1001}, []testTyp{1000, 1100, 1200}, 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -492,5 +519,31 @@ func TestScope_BatchRemove(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestScope_Diff_Base_Equal(t *testing.T) {
+	var a, b Scope[int]
+	a.InitRange(500, 1500)
+	b.InitRange(0, 1000)
+	for i := 500; i < 1000; i++ {
+		a.Add(i)
+		b.Add(i)
+	}
+	got := a.Equal(&b)
+	if !got {
+		t.Errorf("Equal() = %v, want %v", got, true)
+	}
+	a.BatchRemove(700, 701, 702, 800)
+	got = a.Equal(&b)
+	if got {
+		t.Logf("a:%v", a.Slice())
+		t.Logf("b:%v", b.Slice())
+		t.Errorf("Equal() = %v, want %v,", got, false)
+	}
+	b.BatchRemove(700, 701, 702, 800)
+	got = b.Equal(&a)
+	if !got {
+		t.Errorf("Equal() = %v, want %v", got, true)
 	}
 }
