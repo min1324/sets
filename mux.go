@@ -103,8 +103,7 @@ func (s *MuxSet) idxOverFlow(idx uint64) bool {
 // 如果未初始化，则自动初始化，cap=max(val, DefaultCap)
 func (s *MuxSet) Add(val uint64) bool {
 	if s.isNotInit() {
-		n := 1 << bits.Len64(val)
-		s.Init(max(uint64(n), DefaultCap))
+		s.Init(max(val, DefaultCap))
 	}
 	if val > s.maxCap && !s.expand.Load() {
 		return false
@@ -159,7 +158,7 @@ func (s *MuxSet) expandInLock(val uint64) {
 
 // Remove 删除元素,返回是否删除成功
 func (s *MuxSet) Remove(val uint64) (loaded bool) {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return false
 	}
 	s.mu.Lock()
@@ -178,6 +177,7 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 	s.num.Add(^uint32(0))
 	s.data[idx] &^= 1 << mod
 	if s.Empty() {
+		// 将最小最大值重置
 		s.updateMax(0)
 		return true
 	}
@@ -194,16 +194,11 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 
 // 从 s.data[begin] 开始更新最小值
 func (s *MuxSet) updateMin(begin int) {
-	n := s.num.Load()
-	if n == 0 {
+	if s.Empty() {
 		s.maxVal = 0
 		s.minVal = s.maxCap
 		return
 	}
-	// if n == 1 {
-	// 	s.minVal = s.maxVal
-	// 	return
-	// }
 	for i := begin; i < int(s.lenData); i++ {
 		v := s.data[i]
 		if v != 0 {
@@ -224,18 +219,13 @@ func (s *MuxSet) updateMin(begin int) {
 
 // 从 s.data[begin] 开始更新最大值
 func (s *MuxSet) updateMax(begin int) {
-	n := s.num.Load()
-	if n == 0 {
+	if s.Empty() {
 		s.maxVal = 0
 		s.minVal = s.maxCap
 		return
 	}
 	// notice: union等操作直接修改了data,data可能只剩1个元素，
 	// 但是该元素不知道是否是最大值，所以需要重新计算
-	// if n == 1 {
-	// 	s.maxVal = s.minVal
-	// 	return
-	// }
 	for i := begin; i >= 0; i-- {
 		v := s.data[i]
 		if v != 0 {
@@ -256,7 +246,7 @@ func (s *MuxSet) updateMax(begin int) {
 
 // Min 获取最小值
 func (s *MuxSet) Min() (val uint64, loaded bool) {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return 0, false
 	}
 	return atomic.LoadUint64(&s.minVal), true
@@ -264,7 +254,7 @@ func (s *MuxSet) Min() (val uint64, loaded bool) {
 
 // Max 获取最大值
 func (s *MuxSet) Max() (val uint64, loaded bool) {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return 0, false
 	}
 	return atomic.LoadUint64(&s.maxVal), true
@@ -272,7 +262,7 @@ func (s *MuxSet) Max() (val uint64, loaded bool) {
 
 // TakeMin 获取并删除最小值
 func (s *MuxSet) TakeMin() (val uint64, loaded bool) {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return 0, false
 	}
 	s.mu.Lock()
@@ -292,7 +282,7 @@ func (s *MuxSet) TakeMin() (val uint64, loaded bool) {
 
 // TakeMax 获取并删除最大值
 func (s *MuxSet) TakeMax() (val uint64, loaded bool) {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return 0, false
 	}
 	s.mu.Lock()
@@ -328,7 +318,7 @@ func (s *MuxSet) Empty() bool {
 
 // Clone 返回一个副本
 func (s *MuxSet) Clone() *MuxSet {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		var copy MuxSet
 		copy.Init(s.maxCap)
 		return &copy
@@ -337,20 +327,18 @@ func (s *MuxSet) Clone() *MuxSet {
 	defer s.mu.RUnlock()
 	var cp MuxSet
 	cp.Init(s.maxCap)
-	if s.data != nil {
-		copy(cp.data, s.data)
-		cp.maxCap = s.maxCap
-		cp.minVal = s.minVal
-		cp.maxVal = s.maxVal
-		cp.num.Store(s.num.Load())
-	}
+	copy(cp.data, s.data)
+	cp.maxCap = s.maxCap
+	cp.minVal = s.minVal
+	cp.maxVal = s.maxVal
+	cp.num.Store(s.num.Load())
 	return &cp
 }
 
 // Range 遍历集合,返回 false 则停止遍历
 // 该函数在锁内进行，请勿在遍历过程中使用锁
 func (s *MuxSet) Range(f func(uint64) bool) {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return
 	}
 	s.mu.RLock()
@@ -373,12 +361,12 @@ func (s *MuxSet) Range(f func(uint64) bool) {
 
 // Slice 返回集合的切片
 func (s *MuxSet) Slice() []uint64 {
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return nil
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return nil
 	}
 	res := make([]uint64, 0, s.num.Load())
@@ -427,14 +415,14 @@ func (s *MuxSet) Union(other *MuxSet) *MuxSet {
 	for i, v := range other.data {
 		s.data[i] |= v
 	}
-	other.mu.RUnlock() // 先解锁 other
-
-	// 重新计算count
-	s.recount()
-
+	// 如果先解锁other，可能并发访问修改了最小最大值。
+	// 所以先更新最大最小值，再解锁 other
 	// 更新最大最小值
 	s.maxVal = max(s.maxVal, other.maxVal)
 	s.minVal = min(s.minVal, other.minVal)
+	other.mu.RUnlock() // 先解锁 other
+	// 重新计算count
+	s.recount()
 	return s
 }
 
@@ -446,7 +434,7 @@ func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 		s.Clear()
 		return s
 	}
-	if other == s || s.Empty() || s.isNotInit() {
+	if other == s || s.Empty() {
 		// s集与自身求交集，或者s集是空集，则直接返回
 		return s
 	}
@@ -488,7 +476,7 @@ func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 // Difference 差集
 // 从 set 中删除包含 other 中有的元素,返回 set.
 func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
-	if other == nil || other.Empty() || s.Empty() || s.isNotInit() {
+	if other == nil || other.Empty() || s.Empty() {
 		// s集与空集求差集，或者s集是空集，直接返回
 		return s
 	}
@@ -503,10 +491,10 @@ func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.data == nil {
-		s.initInLock(other.maxCap)
-		return s
-	}
+	// if s.data == nil {
+	// 	s.initInLock(other.maxCap)
+	// 	return s
+	// }
 
 	other.mu.RLock()
 	minlen := min(len(s.data), len(other.data))
@@ -579,7 +567,7 @@ func (s *MuxSet) IsSuperset(other *MuxSet) bool {
 		// 空集是任何集合的子集，自身也是自身的子集
 		return true
 	}
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		// s集为空，other不为空，则set不是other的超集
 		//
 		// 前面已经判断过other为空集，可以不用再判断了
@@ -619,7 +607,7 @@ func (s *MuxSet) IsSuperset(other *MuxSet) bool {
 func (s *MuxSet) Equal(other *MuxSet) bool {
 	if other == nil || other.Empty() || other == s {
 		// ohter 为空集,或者 s 和 other 是同一个集合
-		if s.Empty() || other == s || s.isNotInit() {
+		if s.Empty() || other == s {
 			// s也为空集，或者 s 和 other 是同一个集合,则相等
 			return true
 		}
@@ -627,7 +615,7 @@ func (s *MuxSet) Equal(other *MuxSet) bool {
 		return false
 	}
 	// other不为空集，s为空集，则不相等
-	if s.Empty() || s.isNotInit() {
+	if s.Empty() {
 		return false
 	}
 	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
