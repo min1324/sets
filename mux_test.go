@@ -372,39 +372,39 @@ func TestMuxSet_Equal(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, dst := newSet(), newSet()
+			a, b := newSet(), newSet()
 			if tt.cap1 > 0 {
-				src.Init(tt.cap1)
+				a.Init(tt.cap1)
 			}
 			if tt.cap2 > 0 {
-				dst.Init(tt.cap2)
+				b.Init(tt.cap2)
 			}
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.Equal(dst)
+			got := a.Equal(b)
 			// TODO: update the condition below to compare got with tt.want.
 			if got != tt.want {
-				t.Logf("slice1:%v", src.Slice())
-				t.Logf("slice2:%v", dst.Slice())
+				t.Logf("slice1:%v", a.Slice())
+				t.Logf("slice2:%v", b.Slice())
 				t.Errorf("Equal() = %v, want %v", got, tt.want)
 			}
 		})
 	}
-	src := newSet()
-	src.Init(10)
-	src.Add(1)
-	if !src.Equal(src) {
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
+	if !a.Equal(a) {
 		t.Fatalf("Equal() s not equal s.")
 	}
-	if src.Equal(nil) {
+	if a.Equal(nil) {
 		t.Fatalf("Equal() s equal nil.")
 	}
 	// 测试克隆
-	if !src.Equal(src.Clone()) {
+	if !a.Equal(a.Clone()) {
 		t.Fatalf("Equal() s not equal clone.")
 	}
 }
@@ -434,24 +434,24 @@ func TestMuxSet_IsSubset(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, dst := newSet(), newSet()
+			a, b := newSet(), newSet()
 			if tt.cap1 > 0 {
-				src.Init(tt.cap1)
+				a.Init(tt.cap1)
 			}
 			if tt.cap2 > 0 {
-				dst.Init(tt.cap2)
+				b.Init(tt.cap2)
 			}
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.IsSubset(dst)
+			got := a.IsSubset(b)
 			// TODO: update the condition below to compare got with tt.want.
 			if got != tt.want {
-				t.Logf("slice1:%v", src.Slice())
-				t.Logf("slice2:%v", dst.Slice())
+				t.Logf("slice1:%v", a.Slice())
+				t.Logf("slice2:%v", b.Slice())
 				t.Errorf("IsSubset() = %v, want %v", got, tt.want)
 			}
 		})
@@ -483,24 +483,24 @@ func TestMuxSet_IsSuperset(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, dst := newSet(), newSet()
+			a, b := newSet(), newSet()
 			if tt.cap1 > 0 {
-				src.Init(tt.cap1)
+				a.Init(tt.cap1)
 			}
 			if tt.cap2 > 0 {
-				dst.Init(tt.cap2)
+				b.Init(tt.cap2)
 			}
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.IsSuperset(dst)
+			got := a.IsSuperset(b)
 			// TODO: update the condition below to compare got with tt.want.
 			if got != tt.want {
-				t.Logf("slice1:%v", src.Slice())
-				t.Logf("slice2:%v", dst.Slice())
+				t.Logf("slice1:%v", a.Slice())
+				t.Logf("slice2:%v", b.Slice())
 				t.Errorf("IsSuperset() = %v, want %v", got, tt.want)
 			}
 		})
@@ -520,30 +520,30 @@ func TestMuxSet_Union(t *testing.T) {
 	}{
 		// TODO: Add test cases.
 		{"空集对空集进行并集,返回空集", 0, 0, []uint64{}, []uint64{}, []uint64{}},
-		{"非空对空集进行并集,返回非空", 0, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
-		{"空集对非空集进行并集,返回非空", 0, 0, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
-		{"非空对非空集进行并集,返回并集", 0, 0, []uint64{1, 2, 3, 5, 8}, []uint64{4, 6, 7, 9}, []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9}},
-		{"只有一个元素", 0, 0, []uint64{1}, []uint64{1}, []uint64{1}},
-		{"对自己进行并集,返回自己", 0, 0, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"非空对空集进行并集,返回非空", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
+		{"空集对非空集进行并集,返回非空", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"非空对非空集进行并集,返回并集", 10, 10, []uint64{1, 2, 3, 5, 8}, []uint64{4, 6, 7, 9}, []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9}},
+		{"只有一个元素", 1, 1, []uint64{1}, []uint64{1}, []uint64{1}},
+		{"对自己进行并集,返回自己", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
 		{"不容容量进行并集,返回并集", 100, 200, []uint64{2, 22, 52, 72, 82, 92},
 			[]uint64{22, 33, 52, 82, 102, 111, 122, 192}, []uint64{2, 22, 33, 52, 72, 82, 92, 102, 111, 122, 192}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, dst := newSet(), newSet()
+			a, b := newSet(), newSet()
 			if tt.cap1 > 0 {
-				src.Init(tt.cap1)
+				a.Init(tt.cap1)
 			}
 			if tt.cap2 > 0 {
-				dst.Init(tt.cap2)
+				b.Init(tt.cap2)
 			}
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.Union(dst)
+			got := a.Union(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
 				t.Errorf("Slice len err got= %v, want %v", len(gotSlice), len(tt.want))
@@ -551,47 +551,47 @@ func TestMuxSet_Union(t *testing.T) {
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
 				if v != tt.want[i] {
-					t.Logf("slice1:%v", src.Slice())
-					t.Logf("slice2:%v", dst.Slice())
+					t.Logf("slice1:%v", a.Slice())
+					t.Logf("slice2:%v", b.Slice())
 					t.Errorf("Union() = %v, want %v", gotSlice, tt.want)
 				}
 			}
 		})
 	}
-	src := newSet()
-	src.Init(10)
-	src.Add(1)
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对s进行并集，返回s
-	if !src.Union(src).Has(1) {
+	if !a.Union(a).Has(1) {
 		t.Fatalf("Union(s) s not equal s.")
 	}
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对nil进行并集，返回s
-	if !src.Union(nil).Has(1) {
+	if !a.Union(nil).Has(1) {
 		t.Fatalf("Union(nil) not equal s.")
 	}
 	// 未初始化对非空集进行并集，返回非空集
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
-	dst := newSet()
-	if !dst.Union(src).Has(1) {
-		t.Fatalf("not init Union(dst) not equal s.")
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b := newSet()
+	if !b.Union(a).Has(1) {
+		t.Fatalf("not init Union(b) not equal s.")
 	}
 	// 单元素并集
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
-	dst = newSet()
-	dst.Init(10)
-	dst.Add(1)
-	if !src.Union(dst).Has(1) {
-		t.Fatalf("Union(dst) not equal s.")
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b = newSet()
+	b.Init(10)
+	b.Add(1)
+	if !a.Union(b).Has(1) {
+		t.Fatalf("Union(b) not equal s.")
 	}
 	// min,max
-	m, ok := src.Min()
+	m, ok := a.Min()
 	if !ok {
 		t.Fatalf("Union(1) min not ok")
 	}
@@ -613,63 +613,63 @@ func TestMuxSet_Intersect(t *testing.T) {
 	}{
 		// TODO: Add test cases.
 		{"空集对空集进行交集,返回空集", 0, 0, []uint64{}, []uint64{}, []uint64{}},
-		{"非空对空集进行交集,返回空集", 0, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{}},
-		{"空集对非空集进行交集,返回空集", 0, 0, []uint64{}, []uint64{1, 2, 3}, []uint64{}},
-		{"非空对非空集进行交集,返回交集", 0, 0, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
-		{"对自己进行交集,返回自己", 0, 0, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"非空对空集进行交集,返回空集", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{}},
+		{"空集对非空集进行交集,返回空集", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{}},
+		{"非空对非空集进行交集,返回交集", 5, 5, []uint64{1, 2, 3, 4}, []uint64{1, 2, 3, 5}, []uint64{1, 2, 3}},
+		{"对自己进行交集,返回自己", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
 		{"不同容量进行交集,返回交集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{22, 52, 82, 102, 122, 192}, []uint64{22, 52, 82}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, dst := newSet(), newSet()
+			a, b := newSet(), newSet()
 			if tt.cap1 > 0 {
-				src.Init(tt.cap1)
+				a.Init(tt.cap1)
 			}
 			if tt.cap2 > 0 {
-				dst.Init(tt.cap2)
+				b.Init(tt.cap2)
 			}
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.Intersection(dst)
+			got := a.Intersection(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
-				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), src.Len())
+				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
 			}
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
 				if v != tt.want[i] {
-					t.Logf("slice1:%v", src.Slice())
-					t.Logf("slice2:%v", dst.Slice())
+					t.Logf("slice1:%v", a.Slice())
+					t.Logf("slice2:%v", b.Slice())
 					t.Errorf("Intersect() = %v, want %v", gotSlice, tt.want)
 				}
 			}
 		})
 	}
-	src := newSet()
-	src.Init(10)
-	src.Add(1)
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对s进行交集，返回s
-	if !src.Intersection(src).Has(1) {
+	if !a.Intersection(a).Has(1) {
 		t.Fatalf("Intersect(s) s not equal s.")
 	}
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对nil进行交集，返回空集
-	if src.Intersection(nil).Has(1) {
+	if a.Intersection(nil).Has(1) {
 		t.Fatalf("Intersect(nil) not equal empty.")
 	}
 	// 未初始化对非空集进行交集，返回空集
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
-	dst := newSet()
-	if dst.Intersection(src).Has(1) {
-		t.Fatalf("not init Intersect(dst) not equal empty.")
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b := newSet()
+	if b.Intersection(a).Has(1) {
+		t.Fatalf("not init Intersect(b) not equal empty.")
 	}
 }
 
@@ -686,68 +686,68 @@ func TestMuxSet_Difference(t *testing.T) {
 	}{
 		// TODO: Add test cases.
 		{"空集对空集进行差集,返回空集", 0, 0, []uint64{}, []uint64{}, []uint64{}},
-		{"非空对空集进行差集,返回非空集", 0, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
-		{"空集对非空集进行差集,返回空集", 0, 0, []uint64{}, []uint64{1, 2, 3}, []uint64{}},
-		{"非空对非空集进行差集,返回差集", 0, 0, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 8, 9}, []uint64{5, 6}},
-		{"对自己进行差集,返回空集", 0, 0, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{}},
+		{"非空对空集进行差集,返回非空集", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
+		{"空集对非空集进行差集,返回空集", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{}},
+		{"非空对非空集进行差集,返回差集", 10, 10, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 8, 9}, []uint64{5, 6}},
+		{"对自己进行差集,返回空集", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{}},
 		{"不同容量进行交集,返回交集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{22, 52, 82, 102, 122, 192}, []uint64{2, 72, 92}},
 		{"不同容量进行交集,返回交集", 200, 100, []uint64{1, 22, 52, 82, 102, 122, 192}, []uint64{2, 22, 52, 72, 82, 92}, []uint64{1, 102, 122, 192}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, dst := newSet(), newSet()
+			a, b := newSet(), newSet()
 			if tt.cap1 > 0 {
-				src.Init(tt.cap1)
+				a.Init(tt.cap1)
 			}
 			if tt.cap2 > 0 {
-				dst.Init(tt.cap2)
+				b.Init(tt.cap2)
 			}
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.Difference(dst)
+			got := a.Difference(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
-				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), src.Len())
+				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
 			}
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
 				if v != tt.want[i] {
-					t.Logf("slice1:%v", src.Slice())
-					t.Logf("slice2:%v", dst.Slice())
+					t.Logf("slice1:%v", a.Slice())
+					t.Logf("slice2:%v", b.Slice())
 					t.Errorf("Difference() = %v, want %v", gotSlice, tt.want)
 				}
 			}
 		})
 	}
-	src := newSet()
-	src.Init(10)
-	src.Add(1)
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对s进行差集，返回空集
-	if src.Difference(src).Has(1) {
+	if a.Difference(a).Has(1) {
 		t.Fatalf("Difference(s) s not equal empty.")
 	}
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对空集进行差集，返回s
-	if !src.Difference(nil).Has(1) {
+	if !a.Difference(nil).Has(1) {
 		t.Fatalf("Difference(nil) not equal s.")
 	}
 	// 未初始化对非空集进行差集，返回空集
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
-	dst := newSet()
-	if dst.Difference(src).Has(1) {
-		t.Fatalf("not init Difference(dst) not equal empty.")
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b := newSet()
+	if b.Difference(a).Has(1) {
+		t.Fatalf("not init Difference(b) not equal empty.")
 	}
 }
 
-func TestMuxSet_DiffNot(t *testing.T) {
+func TestMuxSet_Complement(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for receiver constructor.
@@ -760,63 +760,63 @@ func TestMuxSet_DiffNot(t *testing.T) {
 	}{
 		// TODO: Add test cases.
 		{"空集对空集进行对称差集,返回空集", 0, 0, []uint64{}, []uint64{}, []uint64{}},
-		{"非空对空集进行对称差集,返回非空集", 0, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
-		{"空集对非空集进行对称差集,返回非空集", 0, 0, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
-		{"非空对非空集进行对称差集,返回对称差集", 0, 0, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 8, 9}, []uint64{5, 6, 8, 9}},
-		{"对自己进行对称差集,返回空集", 0, 0, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{}},
+		{"非空对空集进行对称差集,返回非空集", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
+		{"空集对非空集进行对称差集,返回非空集", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"非空对非空集进行对称差集,返回对称差集", 10, 10, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 8, 9}, []uint64{5, 6, 8, 9}},
+		{"对自己进行对称差集,返回空集", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{}},
 		{"不同容量进行对称差集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{1, 22, 52, 82, 102, 192}, []uint64{1, 2, 72, 92, 102, 192}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, dst := newSet(), newSet()
+			a, b := newSet(), newSet()
 			if tt.cap1 > 0 {
-				src.Init(tt.cap1)
+				a.Init(tt.cap1)
 			}
 			if tt.cap2 > 0 {
-				dst.Init(tt.cap2)
+				b.Init(tt.cap2)
 			}
 			for _, v := range tt.addVal1 {
-				src.Add(v)
+				a.Add(v)
 			}
 			for _, v := range tt.addVal2 {
-				dst.Add(v)
+				b.Add(v)
 			}
-			got := src.Complement(dst)
+			got := a.Complement(b)
 			gotSlice := got.Slice()
 			if len(gotSlice) != len(tt.want) {
-				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), src.Len())
+				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
 			}
 			// TODO: update the condition below to compare got with tt.want.
 			for i, v := range gotSlice {
 				if v != tt.want[i] {
-					t.Logf("slice1:%v", src.Slice())
-					t.Logf("slice2:%v", dst.Slice())
+					t.Logf("slice1:%v", a.Slice())
+					t.Logf("slice2:%v", b.Slice())
 					t.Errorf("DiffNot() = %v, want %v", gotSlice, tt.want)
 				}
 			}
 		})
 	}
-	src := newSet()
-	src.Init(10)
-	src.Add(1)
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对s进行对称差集，返回空集
-	if src.Complement(src).Has(1) {
+	if a.Complement(a).Has(1) {
 		t.Fatalf("DiffNot(s) s not equal empty.")
 	}
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
 	// s对空集进行对称差集，返回s
-	if !src.Complement(nil).Has(1) {
+	if !a.Complement(nil).Has(1) {
 		t.Fatalf("DiffNot(nil) not equal s.")
 	}
 	// 未初始化对非空集进行对称差集，返回非空集
-	src = newSet()
-	src.Init(10)
-	src.Add(1)
-	dst := newSet()
-	if !dst.Complement(src).Has(1) {
-		t.Fatalf("not init DiffNot(dst) not equal dst.")
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b := newSet()
+	if !b.Complement(a).Has(1) {
+		t.Fatalf("not init DiffNot(b) not equal b.")
 	}
 }
 
@@ -858,5 +858,275 @@ func TestConcurrentAddDelete_Mux(t *testing.T) {
 		if i%2 != 0 && !s.Has(i) {
 			t.Errorf("Concurrent read/delete affected odd number %d", i)
 		}
+	}
+}
+
+func TestUnion(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		cap1    uint64
+		cap2    uint64
+		addVal1 []uint64
+		addVal2 []uint64
+		// Named input parameters for target function.
+		want []uint64
+	}{
+		// TODO: Add test cases.
+		{"空集对空集进行并集,返回空集", 0, 0, []uint64{}, []uint64{}, []uint64{}},
+		{"非空对空集进行并集,返回非空", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
+		{"空集对非空集进行并集,返回非空", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"非空对非空集进行并集,返回并集", 10, 10, []uint64{1, 2, 3, 5, 8}, []uint64{4, 6, 7, 9}, []uint64{1, 2, 3, 4, 5, 6, 7, 8, 9}},
+		{"只有一个元素", 0, 0, []uint64{1}, []uint64{1}, []uint64{1}},
+		{"对自己进行并集,返回自己", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"不容容量进行并集,返回并集", 100, 200, []uint64{2, 22, 52, 72, 82, 92},
+			[]uint64{22, 33, 52, 82, 102, 111, 122, 192}, []uint64{2, 22, 33, 52, 72, 82, 92, 102, 111, 122, 192}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var a, b MuxSet
+			if tt.cap1 > 0 {
+				a.Init(tt.cap1)
+			}
+			if tt.cap2 > 0 {
+				b.Init(tt.cap2)
+			}
+			for _, v := range tt.addVal1 {
+				a.Add(v)
+			}
+			for _, v := range tt.addVal2 {
+				b.Add(v)
+			}
+			got := Union(&a, &b)
+			gotSlice := got.Slice()
+			if len(gotSlice) != len(tt.want) {
+				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
+			}
+			// TODO: update the condition below to compare got with tt.want.
+			for i, v := range gotSlice {
+				if v != tt.want[i] {
+					t.Errorf("Union() = %v, want %v", gotSlice, tt.want)
+				}
+			}
+		})
+	}
+}
+
+func TestInsertion(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		cap1    uint64
+		cap2    uint64
+		addVal1 []uint64
+		addVal2 []uint64
+		// Named input parameters for target function.
+		want []uint64
+	}{
+		// TODO: Add test cases.
+		{"空集对空集进行交集,返回空集", 0, 0, []uint64{}, []uint64{}, []uint64{}},
+		{"非空对空集进行交集,返回空集", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{}},
+		{"空集对非空集进行交集,返回空集", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{}},
+		{"非空对非空集进行交集,返回交集", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"对自己进行交集,返回自己", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"不同容量进行交集,返回交集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{22, 52, 82, 102, 122, 192}, []uint64{22, 52, 82}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var a, b MuxSet
+			if tt.cap1 > 0 {
+				a.Init(tt.cap1)
+			}
+			if tt.cap2 > 0 {
+				b.Init(tt.cap2)
+			}
+			for _, v := range tt.addVal1 {
+				a.Add(v)
+			}
+			for _, v := range tt.addVal2 {
+				b.Add(v)
+			}
+			got := Intersection(&a, &b)
+			gotSlice := got.Slice()
+			if len(gotSlice) != len(tt.want) {
+				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
+			}
+			// TODO: update the condition below to compare got with tt.want.
+			for i, v := range gotSlice {
+				if v != tt.want[i] {
+					t.Logf("slice1:%v", a.Slice())
+					t.Logf("slice2:%v", b.Slice())
+					t.Errorf("Intersect() = %v, want %v", gotSlice, tt.want)
+				}
+			}
+		})
+	}
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
+	// s对s进行交集，返回s
+	if !a.Intersection(a).Has(1) {
+		t.Fatalf("Intersect(s) s not equal s.")
+	}
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	// s对nil进行交集，返回空集
+	if a.Intersection(nil).Has(1) {
+		t.Fatalf("Intersect(nil) not equal empty.")
+	}
+	// 未初始化对非空集进行交集，返回空集
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b := newSet()
+	if b.Intersection(a).Has(1) {
+		t.Fatalf("not init Intersect(b) not equal empty.")
+	}
+}
+func TestDifference(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		cap1    uint64
+		cap2    uint64
+		addVal1 []uint64
+		addVal2 []uint64
+		// Named input parameters for target function.
+		want []uint64
+	}{
+		// TODO: Add test cases.
+		{"空集对空集进行差集,返回空集", 5, 5, []uint64{}, []uint64{}, []uint64{}},
+		{"非空对空集进行差集,返回非空集", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
+		{"空集对非空集进行差集,返回空集", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{}},
+		{"非空对非空集进行差集,返回差集", 10, 10, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 8, 9}, []uint64{5, 6}},
+		{"对自己进行差集,返回空集", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{}},
+		{"不同容量进行交集,返回交集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{22, 52, 82, 102, 122, 192}, []uint64{2, 72, 92}},
+		{"不同容量进行交集,返回交集", 200, 100, []uint64{1, 22, 52, 82, 102, 122, 192}, []uint64{2, 22, 52, 72, 82, 92}, []uint64{1, 102, 122, 192}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var a, b MuxSet
+			if tt.cap1 > 0 {
+				a.Init(tt.cap1)
+			}
+			if tt.cap2 > 0 {
+				b.Init(tt.cap2)
+			}
+			for _, v := range tt.addVal1 {
+				a.Add(v)
+			}
+			for _, v := range tt.addVal2 {
+				b.Add(v)
+			}
+			got := Difference(&a, &b)
+			gotSlice := got.Slice()
+			if len(gotSlice) != len(tt.want) {
+				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
+			}
+			// TODO: update the condition below to compare got with tt.want.
+			for i, v := range gotSlice {
+				if v != tt.want[i] {
+					t.Logf("slice1:%v", a.Slice())
+					t.Logf("slice2:%v", b.Slice())
+					t.Errorf("Difference() = %v, want %v", gotSlice, tt.want)
+				}
+			}
+		})
+	}
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
+	// s对s进行差集，返回空集
+	if a.Difference(a).Has(1) {
+		t.Fatalf("Difference(s) s not equal empty.")
+	}
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	// s对空集进行差集，返回s
+	if !a.Difference(nil).Has(1) {
+		t.Fatalf("Difference(nil) not equal s.")
+	}
+	// 未初始化对非空集进行差集，返回空集
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b := newSet()
+	if b.Difference(a).Has(1) {
+		t.Fatalf("not init Difference(b) not equal empty.")
+	}
+}
+
+func TestComplement(t *testing.T) {
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for receiver constructor.
+		cap1    uint64
+		cap2    uint64
+		addVal1 []uint64
+		addVal2 []uint64
+		// Named input parameters for target function.
+		want []uint64
+	}{
+		// TODO: Add test cases.
+		{"空集对空集进行对称差集,返回空集", 0, 0, []uint64{}, []uint64{}, []uint64{}},
+		{"非空对空集进行对称差集,返回非空集", 5, 0, []uint64{1, 2, 3}, []uint64{}, []uint64{1, 2, 3}},
+		{"空集对非空集进行对称差集,返回非空集", 0, 5, []uint64{}, []uint64{1, 2, 3}, []uint64{1, 2, 3}},
+		{"非空对非空集进行对称差集,返回对称差集", 10, 10, []uint64{1, 2, 3, 5, 6}, []uint64{1, 2, 3, 7, 8, 9}, []uint64{5, 6, 7, 8, 9}},
+		{"对自己进行对称差集,返回空集", 5, 5, []uint64{1, 2, 3}, []uint64{1, 2, 3}, []uint64{}},
+		{"不同容量进行对称差集", 100, 200, []uint64{2, 22, 52, 72, 82, 92}, []uint64{1, 22, 52, 82, 102, 192}, []uint64{1, 2, 72, 92, 102, 192}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var a, b MuxSet
+			if tt.cap1 > 0 {
+				a.Init(tt.cap1)
+			}
+			if tt.cap2 > 0 {
+				b.Init(tt.cap2)
+			}
+			for _, v := range tt.addVal1 {
+				a.Add(v)
+			}
+			for _, v := range tt.addVal2 {
+				b.Add(v)
+			}
+			got := Complement(&a, &b)
+			gotSlice := got.Slice()
+			if len(gotSlice) != len(tt.want) {
+				t.Errorf("Slice len err got= %v, want %v,num:%v", len(gotSlice), len(tt.want), a.Len())
+			}
+			// TODO: update the condition below to compare got with tt.want.
+			for i, v := range gotSlice {
+				if v != tt.want[i] {
+					t.Logf("slice1:%v", a.Slice())
+					t.Logf("slice2:%v", b.Slice())
+					t.Errorf("DiffNot() = %v, want %v", gotSlice, tt.want)
+				}
+			}
+		})
+	}
+	a := newSet()
+	a.Init(10)
+	a.Add(1)
+	// s对s进行对称差集，返回空集
+	if a.Complement(a).Has(1) {
+		t.Fatalf("DiffNot(s) s not equal empty.")
+	}
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	// s对空集进行对称差集，返回s
+	if !a.Complement(nil).Has(1) {
+		t.Fatalf("DiffNot(nil) not equal s.")
+	}
+	// 未初始化对非空集进行对称差集，返回非空集
+	a = newSet()
+	a.Init(10)
+	a.Add(1)
+	b := newSet()
+	if !b.Complement(a).Has(1) {
+		t.Fatalf("not init DiffNot(b) not equal b.")
 	}
 }

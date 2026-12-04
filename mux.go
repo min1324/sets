@@ -4,6 +4,7 @@ import (
 	"math/bits"
 	"sync"
 	"sync/atomic"
+	"unsafe"
 )
 
 const (
@@ -29,8 +30,8 @@ type MuxSet struct {
 	initTag atomic.Bool   // 初始化标志
 	expand  atomic.Bool   // 是否扩容标志
 	maxCap  uint64        // 最大容量
-	maxVal  uint64        // 最大值,初始化时赋值 0
-	minVal  uint64        // 最小值,初始化时赋值 maxCap
+	maxVal  atomic.Uint64 // 最大值,初始化时赋值 0
+	minVal  atomic.Uint64 // 最小值,初始化时赋值 maxCap
 	lenData uint64        // len(data)，用于计算idx是否溢出
 	num     atomic.Uint32 // 元素个数
 	data    []uint64
@@ -70,8 +71,8 @@ func (s *MuxSet) initInLock(cap uint64) {
 	}
 	lenData := cap>>muxShift + 1
 	s.num.Store(0)
-	s.maxVal = 0
-	s.minVal = cap
+	s.maxVal.Store(0)
+	s.minVal.Store(cap)
 	s.data = make([]uint64, lenData)
 	s.lenData = lenData
 	s.maxCap = cap
@@ -128,11 +129,11 @@ func (s *MuxSet) Add(val uint64) bool {
 	s.data[idx] |= 1 << mod
 
 	// 更新最小最大值
-	if val > s.maxVal {
-		s.maxVal = val
+	if val > s.getMax() {
+		s.maxVal.Store(val)
 	}
-	if val < s.minVal {
-		s.minVal = val
+	if val < s.getMin() {
+		s.minVal.Store(val)
 	}
 	// 增加数量
 	s.num.Add(1)
@@ -183,10 +184,10 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 	}
 
 	// 更新最小最大值
-	if val == s.maxVal {
+	if val == s.getMax() {
 		s.updateMax(int(idx))
 	}
-	if val == s.minVal {
+	if val == s.getMin() {
 		s.updateMin(int(idx))
 	}
 	return true
@@ -195,14 +196,15 @@ func (s *MuxSet) Remove(val uint64) (loaded bool) {
 // 从 s.data[begin] 开始更新最小值
 func (s *MuxSet) updateMin(begin int) {
 	if s.Empty() {
-		s.maxVal = 0
-		s.minVal = s.maxCap
+		s.maxVal.Store(0)
+		s.minVal.Store(s.maxCap)
 		return
 	}
 	for i := begin; i < int(s.lenData); i++ {
 		v := s.data[i]
 		if v != 0 {
-			s.minVal = encodeIdxMod(uint64(i), uint64(bits.TrailingZeros64(v)))
+			maxval := encodeIdxMod(uint64(i), uint64(bits.TrailingZeros64(v)))
+			s.minVal.Store(maxval)
 			return
 		}
 	}
@@ -214,14 +216,14 @@ func (s *MuxSet) updateMin(begin int) {
 	// 	}
 	// }
 	// if not found
-	s.minVal = s.maxCap
+	s.minVal.Store(s.maxCap)
 }
 
 // 从 s.data[begin] 开始更新最大值
 func (s *MuxSet) updateMax(begin int) {
 	if s.Empty() {
-		s.maxVal = 0
-		s.minVal = s.maxCap
+		s.maxVal.Store(0)
+		s.minVal.Store(s.maxCap)
 		return
 	}
 	// notice: union等操作直接修改了data,data可能只剩1个元素，
@@ -229,7 +231,7 @@ func (s *MuxSet) updateMax(begin int) {
 	for i := begin; i >= 0; i-- {
 		v := s.data[i]
 		if v != 0 {
-			s.maxVal = encodeIdxMod(uint64(i), uint64(63-bits.LeadingZeros64(v)))
+			s.maxVal.Store(encodeIdxMod(uint64(i), uint64(63-bits.LeadingZeros64(v))))
 			return
 		}
 	}
@@ -241,7 +243,7 @@ func (s *MuxSet) updateMax(begin int) {
 	// 	}
 	// }
 	// if not found
-	s.maxVal = 0
+	s.maxVal.Store(0)
 }
 
 // Min 获取最小值
@@ -249,7 +251,7 @@ func (s *MuxSet) Min() (val uint64, loaded bool) {
 	if s.Empty() {
 		return 0, false
 	}
-	return atomic.LoadUint64(&s.minVal), true
+	return s.getMin(), true
 }
 
 // Max 获取最大值
@@ -257,7 +259,15 @@ func (s *MuxSet) Max() (val uint64, loaded bool) {
 	if s.Empty() {
 		return 0, false
 	}
-	return atomic.LoadUint64(&s.maxVal), true
+	return s.getMax(), true
+}
+
+func (s *MuxSet) getMin() (val uint64) {
+	return s.minVal.Load()
+}
+
+func (s *MuxSet) getMax() (val uint64) {
+	return s.maxVal.Load()
 }
 
 // TakeMin 获取并删除最小值
@@ -271,7 +281,7 @@ func (s *MuxSet) TakeMin() (val uint64, loaded bool) {
 		return 0, false
 	}
 	s.num.Add(^uint32(0))
-	val = s.minVal
+	val = s.getMin()
 	idx, mod := decodeIdxMod(val)
 	s.data[idx] &^= (1 << mod)
 
@@ -292,7 +302,7 @@ func (s *MuxSet) TakeMax() (val uint64, loaded bool) {
 	}
 	// 先减少数量,提高Empty并发性能
 	s.num.Add(^uint32(0))
-	val = s.maxVal
+	val = s.getMax()
 	idx, mod := decodeIdxMod(val)
 	s.data[idx] &^= (1 << mod)
 
@@ -319,9 +329,9 @@ func (s *MuxSet) Empty() bool {
 // Clone 返回一个副本
 func (s *MuxSet) Clone() *MuxSet {
 	if s.Empty() {
-		var copy MuxSet
-		copy.Init(s.maxCap)
-		return &copy
+		var cp MuxSet
+		cp.Init(s.maxCap)
+		return &cp
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -329,8 +339,8 @@ func (s *MuxSet) Clone() *MuxSet {
 	cp.Init(s.maxCap)
 	copy(cp.data, s.data)
 	cp.maxCap = s.maxCap
-	cp.minVal = s.minVal
-	cp.maxVal = s.maxVal
+	cp.minVal.Store(s.getMin())
+	cp.maxVal.Store(s.getMax())
 	cp.num.Store(s.num.Load())
 	return &cp
 }
@@ -418,8 +428,8 @@ func (s *MuxSet) Union(other *MuxSet) *MuxSet {
 	// 如果先解锁other，可能并发访问修改了最小最大值。
 	// 所以先更新最大最小值，再解锁 other
 	// 更新最大最小值
-	s.maxVal = max(s.maxVal, other.maxVal)
-	s.minVal = min(s.minVal, other.minVal)
+	s.maxVal.Store(max(s.getMax(), other.getMax()))
+	s.minVal.Store(min(s.getMin(), other.getMin()))
 	other.mu.RUnlock() // 先解锁 other
 	// 重新计算count
 	s.recount()
@@ -439,7 +449,8 @@ func (s *MuxSet) Intersection(other *MuxSet) *MuxSet {
 		return s
 	}
 	// 如果 s 与 other 没有交集，则直接清空 s
-	if s.maxVal < other.minVal || s.minVal > other.maxVal {
+	if s.getMax() < other.getMin() ||
+		s.getMin() > other.getMax() {
 		s.Clear()
 		return s
 	}
@@ -486,7 +497,7 @@ func (s *MuxSet) Difference(other *MuxSet) *MuxSet {
 		return s
 	}
 	// 如果 s 与 other 没有交集，则直接返回
-	if s.maxVal < other.minVal || s.minVal > other.maxVal {
+	if s.getMax() < other.getMin() || s.getMin() > other.getMax() {
 		return s
 	}
 	s.mu.Lock()
@@ -576,15 +587,32 @@ func (s *MuxSet) IsSuperset(other *MuxSet) bool {
 		// }
 		return false
 	}
-	if other.maxVal > s.maxVal || other.minVal < s.minVal {
+	if other.getMax() > s.getMax() ||
+		other.getMin() < s.getMin() {
 		return false
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	other.mu.RLock()
-	defer other.mu.RUnlock()
+	// 按指针地址顺序加锁，小的先加锁防止死锁
+	ptrs := uintptr(unsafe.Pointer(s))
+	ptro := uintptr(unsafe.Pointer(other))
+	if ptrs < ptro {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		other.mu.RLock()
+		defer other.mu.RUnlock()
+	} else {
+		other.mu.RLock()
+		defer other.mu.RUnlock()
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+	}
+
+	if other.getMax() > s.getMax() ||
+		other.getMin() < s.getMin() {
+		return false
+	}
+
+	// 处理超出部分
 	if s.lenData < other.lenData {
-		// 超出部分如果有元素，则不是
 		for i := s.lenData; i < other.lenData; i++ {
 			if other.data[i] != 0 {
 				return false
@@ -593,62 +621,96 @@ func (s *MuxSet) IsSuperset(other *MuxSet) bool {
 	}
 	minLen := min(s.lenData, other.lenData)
 	for i := 0; i < int(minLen); i++ {
-		a := s.data[i]
-		b := other.data[i]
-		if b != (a & b) {
+		aa := s.data[i]
+		bb := other.data[i]
+		if bb != (aa & bb) {
 			return false
 		}
 	}
 	return true
-
 }
 
 // Equal 判断两个集合是否相等
 func (s *MuxSet) Equal(other *MuxSet) bool {
-	if other == nil || other.Empty() || other == s {
-		// ohter 为空集,或者 s 和 other 是同一个集合
-		if s.Empty() || other == s {
-			// s也为空集，或者 s 和 other 是同一个集合,则相等
-			return true
-		}
-		// s不为空集，则不相等
+	// if other == nil || other.Empty() || other == s {
+	// 	// ohter 为空集,或者 s 和 other 是同一个集合
+	// 	if s.Empty() || other == s {
+	// 		// s也为空集，或者 s 和 other 是同一个集合,则相等
+	// 		return true
+	// 	}
+	// 	// s不为空集，则不相等
+	// 	return false
+	// }
+	// // other不为空集，s为空集，则不相等
+	// if s.Empty() {
+	// 	return false
+	// }
+	sEmpty := s.Empty()
+	oEmpty := (other == nil) || other.Empty()
+	if sEmpty && oEmpty {
+		// 两者为空
+		return true
+	}
+	if sEmpty || oEmpty {
+		// 一个为空，一个不为空，则不相等
 		return false
 	}
-	// other不为空集，s为空集，则不相等
-	if s.Empty() {
-		return false
+	if s == other {
+		// 同一个对象，则相等
+		return true
 	}
+
 	// s和other不为空集，快速判断，如果最大值和最小值不相等，则不相等
-	if s.maxVal != other.maxVal || s.minVal != other.minVal {
+	if s.getMax() != other.getMax() ||
+		s.getMin() != other.getMin() {
 		return false
 	}
 
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	other.mu.RLock()
-	defer other.mu.RUnlock()
-	minLen := min(s.lenData, other.lenData)
-	for i := 0; i < int(minLen); i++ {
-		a := s.data[i]
-		b := other.data[i]
-		if a != b {
-			return false
+	// 按指针地址顺序加锁，小的先加锁防止死锁
+	ptrs := uintptr(unsafe.Pointer(s))
+	ptro := uintptr(unsafe.Pointer(other))
+	if ptrs < ptro {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		other.mu.RLock()
+		defer other.mu.RUnlock()
+	} else {
+		other.mu.RLock()
+		defer other.mu.RUnlock()
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+	}
+	// dobul check
+	if s.Empty() != other.Empty() {
+		return false
+	}
+	if s.getMax() != other.getMax() ||
+		s.getMin() != other.getMin() {
+		return false
+	}
+
+	if s.lenData > other.lenData {
+		// s 超出部分如果有元素，则不等
+		for i := other.lenData; i < s.lenData; i++ {
+			if s.data[i] != 0 {
+				return false
+			}
 		}
 	}
+
 	if s.lenData < other.lenData {
-		// 超出部分如果有元素，则不是
+		// other 超出部分如果有元素，则不等
 		for i := s.lenData; i < other.lenData; i++ {
 			if other.data[i] != 0 {
 				return false
 			}
 		}
 	}
-	if s.lenData > other.lenData {
-		// 超出部分如果有元素，则不是
-		for i := other.lenData; i < s.lenData; i++ {
-			if s.data[i] != 0 {
-				return false
-			}
+
+	minLen := min(s.lenData, other.lenData)
+	for i := uint64(0); i < minLen; i++ {
+		if s.data[i] != other.data[i] {
+			return false
 		}
 	}
 	return true
@@ -680,7 +742,8 @@ func Intersection(a, b *MuxSet) *MuxSet {
 		return a.Clone()
 	}
 	// 快速判断，如果最大值和最小值不相交，则交集为空集
-	if a.maxVal < b.minVal || a.minVal > b.maxVal {
+	if a.getMax() < b.getMin() ||
+		a.getMin() > b.getMax() {
 		var c MuxSet
 		c.Init(a.maxCap)
 		return &c
@@ -690,9 +753,8 @@ func Intersection(a, b *MuxSet) *MuxSet {
 
 func Difference(a, b *MuxSet) *MuxSet {
 	if b == nil || b.Empty() || a.Empty() {
-		// b集与空集求差集，或者b集是空集，直接返回a集
+		// a集与空集求差集，或者b集是空集，直接返回a集
 		if a == nil || a.Empty() {
-			// a==b==nil，则返回空集
 			var c MuxSet
 			if a != nil {
 				c.Init(a.maxCap)
@@ -702,13 +764,14 @@ func Difference(a, b *MuxSet) *MuxSet {
 		return a.Clone()
 	}
 	if b == a {
-		// a集与自身求差集，则直接清空a集
+		// a集与自身求差集，则直接返回空集
 		var c MuxSet
 		c.Init(a.maxCap)
 		return &c
 	}
 	// 快速判断，如果没有交集,直接返回a集
-	if a.maxVal < b.minVal || a.minVal > b.maxVal {
+	if a.getMax() < b.getMin() ||
+		a.getMin() > b.getMax() {
 		return a.Clone()
 	}
 	return a.Clone().Difference(b)
@@ -732,5 +795,35 @@ func Complement(a, b *MuxSet) *MuxSet {
 		c.Init(a.maxCap)
 		return &c
 	}
-	return a.Clone().Union(b)
+	return a.Clone().Complement(b)
 }
+
+// // 分块处理 a和b 公共部分元素，如果有一个不满足条件，则返回false
+// func chunkFunk(a, b *MuxSet, f func(a, b uint64) bool) bool {
+// 	const chunkSize = 1 << 12
+// 	chunkA := make([]uint64, chunkSize)
+// 	chunkB := make([]uint64, chunkSize)
+// 	minLen := min(a.lenData, b.lenData)
+// 	for i := uint64(0); i < minLen; i += chunkSize {
+// 		// 当前块实际长度
+// 		curChunkSize := uint64(chunkSize)
+// 		if i+curChunkSize > minLen {
+// 			curChunkSize = minLen - i
+// 		}
+
+// 		a.mu.RLock()
+// 		b.mu.RLock()
+// 		copy(chunkA, a.data[i:i+curChunkSize])
+// 		copy(chunkB, b.data[i:i+curChunkSize])
+// 		b.mu.RUnlock()
+// 		a.mu.RUnlock()
+
+// 		for j := uint64(0); j < curChunkSize; j++ {
+// 			if !f(chunkA[j], chunkB[j]) {
+// 				return false
+// 			}
+// 		}
+// 	}
+// 	// 超出部分
+// 	return true
+// }
