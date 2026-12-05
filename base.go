@@ -8,6 +8,10 @@ import (
 	"golang.org/x/exp/constraints"
 )
 
+const (
+	scopeCap = 1 << 6
+)
+
 // Scope 是一个给定范围内的整数集合，它使用MuxSet来存储数据。
 //
 // 集合取值范围是初始化时的[min,max]，如果max==min，则max=DefaultCap+min。
@@ -52,7 +56,7 @@ func (s *Scope[T]) InitRange(min, max T) {
 			max, min = min, max
 		}
 		if max == min {
-			max = 1<<6 + min
+			max = scopeCap + min
 		}
 		s.left = min
 		s.right = max
@@ -71,7 +75,7 @@ func (s *Scope[T]) Init(cap T) {
 // 如果未初始化，自动初始化，范围为：[0,max(1 << bits.Len64(val),DefaultCap)]
 func (s *Scope[T]) Add(val T) bool {
 	if s.right == 0 {
-		s.Init((T)(max(val, 1<<6)))
+		s.Init((T)(max(val, scopeCap)))
 	}
 	return s.set.Add(s.subBase(val))
 }
