@@ -13,32 +13,32 @@ import (
 // 集合取值范围是初始化时的[min,max]，如果max==min，则max=DefaultCap+min。
 // 如果未初始化，则Add方法会自动初始化，范围为：[0,max(1 << bits.Len64(val),DefaultCap)]
 type Scope[T constraints.Integer] struct {
-	_    *[0]T
-	once sync.Once // 用于初始化
-	min  uint64    // min最小值
-	max  uint64    // max最大值
-	base uint64    // base为小于等于min的最小64倍数
-	set  MuxSet    // 存储数据
+	_     *[0]T
+	once  sync.Once // 用于初始化
+	left  T         // min最小值
+	right T         // max最大值
+	base  T         // base为小于等于min的最小64倍数
+	set   MuxSet    // 存储数据
 }
 
-func caculateBase(val uint64) uint64 {
+func caculateBase[T constraints.Integer](val T) T {
 	// 向下取整到最近的64倍数。
 	return val &^ 63
 }
 
 // val - base，结果存入set中
 func (s *Scope[T]) subBase(val T) (sv uint64) {
-	return uint64(val) - s.base
+	return uint64(val - s.base)
 }
 
 // sv + base, sv是set中的值
 func (s *Scope[T]) addBase(v uint64) (val T) {
-	return (T)(v + s.base)
+	return (T)(v) + s.base
 }
 
 // NewScope 创建一个给定范围内的整数集合。
 // 范围为：[min,max]
-func NewScope[T constraints.Integer](min, max uint64) *Scope[T] {
+func NewScope[T constraints.Integer](min, max T) *Scope[T] {
 	var s Scope[T]
 	s.InitRange(min, max)
 	return &s
@@ -46,32 +46,32 @@ func NewScope[T constraints.Integer](min, max uint64) *Scope[T] {
 
 // InitRange 初始化一个给定范围内的整数集合。
 // 范围为：[min,max]
-func (s *Scope[T]) InitRange(min, max uint64) {
+func (s *Scope[T]) InitRange(min, max T) {
 	s.once.Do(func() {
 		if min >= max {
 			max, min = min, max
 		}
 		if max == min {
-			max = DefaultCap + min
+			max = 1<<6 + min
 		}
-		s.min = min
-		s.max = max
-		s.base = caculateBase(min)
-		s.set.Init(max - s.base)
+		s.left = min
+		s.right = max
+		s.base = (caculateBase(min))
+		s.set.Init(uint64(max - s.base))
 	})
 }
 
 // Init 初始化一个给定范围内的整数集合。
 // 范围为：[0,cap]
-func (s *Scope[T]) Init(cap uint64) {
+func (s *Scope[T]) Init(cap T) {
 	s.InitRange(0, cap)
 }
 
 // Add 向集合中添加一个值。如果值是否在范围内。
 // 如果未初始化，自动初始化，范围为：[0,max(1 << bits.Len64(val),DefaultCap)]
 func (s *Scope[T]) Add(val T) bool {
-	if s.max == 0 {
-		s.Init(uint64(max(1<<bits.Len64(uint64(val)), DefaultCap)))
+	if s.right == 0 {
+		s.Init((T)(max(val, 1<<6)))
 	}
 	return s.set.Add(s.subBase(val))
 }
@@ -84,7 +84,7 @@ func (s *Scope[T]) BatchAdd(vals ...T) int {
 		return 0
 	}
 	var args = make([]uint64, 0, len(vals))
-	if s.max == 0 {
+	if s.right == 0 {
 		var maxVal uint64
 		for i := range vals {
 			v := s.subBase(vals[i])
@@ -93,11 +93,11 @@ func (s *Scope[T]) BatchAdd(vals ...T) int {
 				maxVal = v
 			}
 		}
-		s.Init(maxVal)
+		s.Init((T)(maxVal))
 	} else {
 		actual := 0
 		for i := range vals {
-			if uint64(vals[i]) > s.max {
+			if vals[i] > s.right {
 				continue
 			}
 			v := s.subBase(vals[i])
@@ -117,9 +117,9 @@ func (s *Scope[T]) BatchRemove(vals ...T) int {
 	}
 	actual := 0
 	var args = make([]uint64, 0, len(vals))
-	min, max := s.min, s.max
+	min, max := s.left, s.right
 	for i := range vals {
-		if uint64(vals[i]) < min || uint64(vals[i]) > max {
+		if vals[i] < min || vals[i] > max {
 			continue
 		}
 		v := s.subBase(vals[i])
@@ -144,7 +144,7 @@ func (s *Scope[T]) Contains(vals ...T) bool {
 	}
 	var args = make([]uint64, 0, len(vals))
 	for i := range vals {
-		if uint64(vals[i]) > s.max || uint64(vals[i]) < s.min {
+		if vals[i] > s.right || vals[i] < s.left {
 			return false
 		}
 		v := s.subBase(vals[i])
@@ -192,12 +192,51 @@ func (s *Scope[T]) TakeMax() (val T, loaded bool) {
 
 // Range 返回集合的范围[min,max]。
 func (s *Scope[T]) RangeLeft() (min T) {
-	return T(s.min)
+	return T(s.left)
 }
 
 // Range 返回集合的范围[min,max]。
 func (s *Scope[T]) RangeRight() (max T) {
-	return T(s.max)
+	return T(s.right)
+}
+
+// Range 返回集合[left, right]。
+func (s *Scope[T]) Range(left, right T) []T {
+	if left > right || left > s.right || right < s.left {
+		// 超出范围
+		return nil
+	}
+	if left < s.left {
+		left = s.left
+	}
+	if right > s.right {
+		right = s.right
+	}
+	// val是经过subBase才存入set中,这里需要减去base才能得到正确的idx值
+	leftIdx, _ := decodeIdxMod(s.subBase(left))
+	rightIdx, _ := decodeIdxMod(s.subBase(right))
+	s.set.mu.Lock()
+	defer s.set.mu.Unlock()
+	var result = make([]T, 0, right-left+1)
+
+	for i := leftIdx; i <= rightIdx; i++ {
+		item := s.set.data[i]
+		for item != 0 {
+			lowBit := item & (^(item - 1))
+			mod := uint64(bits.TrailingZeros64(lowBit))
+			// 需要addBase，才能得到正确的值
+			num := s.addBase(encodeIdxMod(i, mod))
+			item &= (item - 1)
+			if num < left {
+				continue
+			}
+			if num > right {
+				break
+			}
+			result = append(result, num)
+		}
+	}
+	return result
 }
 
 // Len 获取集合元素个数
@@ -207,7 +246,7 @@ func (s *Scope[T]) Len() int {
 
 // Cap 获取集合容量大小,max-min
 func (s *Scope[T]) Cap() int {
-	return int(s.max - s.min)
+	return int(s.right - s.left)
 }
 
 // Empty 判断是否为空
@@ -218,7 +257,7 @@ func (s *Scope[T]) Empty() bool {
 // Clone 返回集合的副本
 func (s *Scope[T]) Clone() *Scope[T] {
 	var c Scope[T]
-	c.InitRange(s.min, s.max)
+	c.InitRange(s.left, s.right)
 	c.set.Union(&s.set)
 	return &c
 }
@@ -282,7 +321,7 @@ func (s *Scope[T]) Equal(dst *Scope[T]) bool {
 		return false
 	}
 	// a 和 b 最大值，最小值都相同。
-	shift := (b.base - a.base) >> muxShift
+	shift := uint64((b.base - a.base) >> muxShift)
 	idxmin, _ := decodeIdxMod(a.set.getMin())
 	idxmax, _ := decodeIdxMod(a.set.getMax())
 	for i := idxmin; i <= idxmax; i++ {
@@ -356,8 +395,8 @@ func (s *Scope[T]) Union(dst *Scope[T]) *Scope[T] {
 		panic("Scope[T] Union: base is not equal")
 	}
 	s.set.Union(&dst.set)
-	s.max = max(s.max, dst.max)
-	s.min = min(s.min, dst.min)
+	s.right = max(s.right, dst.right)
+	s.left = min(s.left, dst.left)
 	return s
 }
 
@@ -376,7 +415,7 @@ func (s *Scope[T]) Intersection(dst *Scope[T]) *Scope[T] {
 	if s.addBase(s.set.getMax()) < dst.addBase(dst.set.getMin()) ||
 		s.addBase(s.set.getMin()) > dst.addBase(dst.set.getMax()) {
 		var c Scope[T]
-		c.InitRange(s.min, s.max)
+		c.InitRange(s.left, s.right)
 		return &c
 	}
 	if s.base != dst.base {
@@ -425,8 +464,8 @@ func (s *Scope[T]) Complement(dst *Scope[T]) *Scope[T] {
 		panic("Scope[T] Complement: base is not equal")
 	}
 	s.set.Complement(&dst.set)
-	s.max = max(s.max, dst.max)
-	s.min = min(s.min, dst.min)
+	s.right = max(s.right, dst.right)
+	s.left = min(s.left, dst.left)
 	return s
 }
 
@@ -439,7 +478,7 @@ func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 			// a==b==nil，则返回空集
 			var c Scope[T]
 			if a != nil {
-				c.InitRange(a.min, a.max)
+				c.InitRange(a.left, a.right)
 			}
 			return &c
 		}
@@ -458,8 +497,8 @@ func UnionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	defer unlock()
 
 	// 基数不同，以最小的为基数
-	amin, amax := a.min, a.max
-	bmin, bmax := b.min, b.max
+	amin, amax := a.left, a.right
+	bmin, bmax := b.left, b.right
 	var c Scope[T]
 	c.InitRange(min(amin, bmin), max(amax, bmax))
 
@@ -487,7 +526,7 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 		// a集与空集求交集，则直接返回空集
 		var c Scope[T]
 		if a != nil {
-			c.InitRange(a.min, a.max)
+			c.InitRange(a.left, a.right)
 		}
 		return &c
 	}
@@ -504,7 +543,7 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if a.addBase(a.set.getMax()) < b.addBase(b.set.getMin()) ||
 		a.addBase(a.set.getMin()) > b.addBase(b.set.getMax()) {
 		var c Scope[T]
-		c.InitRange(a.min, a.max)
+		c.InitRange(a.left, a.right)
 		return &c
 	}
 
@@ -512,17 +551,17 @@ func IntersectionScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	unlock := lockBothScope(a, b)
 	defer unlock()
 	var c Scope[T]
-	c.InitRange(a.min, a.max)
+	c.InitRange(a.left, a.right)
 	// 不能copy,交集是a和b都有才能有，所以只需a&b即可
 	// 如果复制了，需要清理掉交集以外的部分
 	if c.base > b.base {
 		shift := (c.base - b.base) >> muxShift
-		for i := shift; i < b.set.lenData; i++ {
+		for i := shift; i < (T)(b.set.lenData); i++ {
 			c.set.data[i-shift] = a.set.data[i-shift] & b.set.data[i]
 		}
 	} else {
 		shift := (b.base - c.base) >> muxShift
-		for i := shift; i < c.set.lenData; i++ {
+		for i := shift; i < (T)(c.set.lenData); i++ {
 			c.set.data[i] = a.set.data[i] & b.set.data[i-shift]
 		}
 	}
@@ -541,7 +580,7 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 			// a==b==nil，则返回空集
 			var c Scope[T]
 			if a != nil {
-				c.InitRange(a.min, a.max)
+				c.InitRange(a.left, a.right)
 			}
 			return &c
 		}
@@ -550,7 +589,7 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if b == a {
 		// a集与自身求差集，则直接清空a集
 		var c Scope[T]
-		c.InitRange(a.min, a.max)
+		c.InitRange(a.left, a.right)
 		return &c
 	}
 	// 同基数集直接求差集
@@ -568,18 +607,18 @@ func DifferenceScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	defer unlock()
 
 	var c Scope[T]
-	c.InitRange(a.min, a.max)
+	c.InitRange(a.left, a.right)
 	copy(c.set.data, a.set.data)
 
 	if c.base > b.base {
 		shift := (c.base - b.base) >> muxShift
-		for i := shift; i < b.set.lenData; i++ {
+		for i := shift; i < (T)(b.set.lenData); i++ {
 			c.set.data[i-shift] &^= b.set.data[i]
 		}
 	} else {
 
 		shift := (b.base - c.base) >> muxShift
-		for i := shift; i < c.set.lenData; i++ {
+		for i := shift; i < (T)(c.set.lenData); i++ {
 			c.set.data[i] &^= b.set.data[i-shift]
 		}
 	}
@@ -598,7 +637,7 @@ func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 			// a==b==nil，则返回空集
 			var c Scope[T]
 			if a != nil {
-				c.InitRange(a.min, a.max)
+				c.InitRange(a.left, a.right)
 			}
 			return &c
 		}
@@ -607,7 +646,7 @@ func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	if b == a {
 		// a集与自身求补集，则直接返回空集
 		var c Scope[T]
-		c.InitRange(a.min, a.max)
+		c.InitRange(a.left, a.right)
 		return &c
 	}
 	if a.base == b.base {
@@ -618,8 +657,8 @@ func ComplementScope[T constraints.Integer](a, b *Scope[T]) *Scope[T] {
 	defer unlock()
 
 	// 基数不同，以最小的为基数
-	amin, amax := a.min, a.max
-	bmin, bmax := b.min, b.max
+	amin, amax := a.left, a.right
+	bmin, bmax := b.left, b.right
 	var c Scope[T]
 	c.InitRange(min(amin, bmin), max(amax, bmax))
 

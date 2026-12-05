@@ -7,10 +7,10 @@ func TestUnionScope(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for receiver constructor.
-		min1    uint64
-		max1    uint64
-		min2    uint64
-		max2    uint64
+		min1    testTyp
+		max1    testTyp
+		min2    testTyp
+		max2    testTyp
 		addVal1 []testTyp
 		addVal2 []testTyp
 		// Named input parameters for target function.
@@ -23,13 +23,21 @@ func TestUnionScope(t *testing.T) {
 		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, []testTyp{}, 0, 0},
 		{"非空对空集", 0, 1000, 500, 2000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, []testTyp{1, 2, 300, 400, 500}, 1, 500},
 		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{500, 1001, 1002}, []testTyp{500, 1001, 1002}, 500, 1002},
-		{"非空相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{500, 1000}, 500, 1000},
-		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+		{"相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{500, 1000}, 500, 1000},
+		{"有交集情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
 			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{100, 200, 500, 600, 1000, 1001, 2000}, 100, 2000},
+		{"无交集情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000}, []testTyp{600, 1001, 2000},
+			[]testTyp{100, 200, 500, 600, 1000, 1001, 2000}, 100, 2000},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{500}, 500, 500},
+		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, []testTyp{500, 600}, 500, 600},
 
 		// 更换范围
-		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{400, 500, 600, 1000, 2000}, 400, 2000},
+		{"有交集情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{400, 500, 600, 1000, 2000}, 400, 2000},
+		{"没有交集情况", 500, 2000, 0, 1000, []testTyp{1000, 2000}, []testTyp{400, 500, 900}, []testTyp{400, 500, 900, 1000, 2000}, 400, 2000},
+
+		{"负数基数", -1000, 0, -500, 2000, []testTyp{-500, -100}, []testTyp{-500, -100}, []testTyp{-500, -100}, -500, -100},
+		{"负数有交集情况", -1000, 0, -500, 2000, []testTyp{-1000, -500, -100}, []testTyp{-500, -100, 1000}, []testTyp{-1000, -500, -100, 1000}, -1000, 1000},
+		{"负数无交集情况", -1000, 0, -500, 2000, []testTyp{-1000, -500, -100}, []testTyp{1000}, []testTyp{-1000, -500, -100, 1000}, -1000, 1000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -82,10 +90,10 @@ func TestInsertionScope(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for receiver constructor.
-		min1    uint64
-		max1    uint64
-		min2    uint64
-		max2    uint64
+		min1    testTyp
+		max1    testTyp
+		min2    testTyp
+		max2    testTyp
 		addVal1 []testTyp
 		addVal2 []testTyp
 		// Named input parameters for target function.
@@ -97,14 +105,22 @@ func TestInsertionScope(t *testing.T) {
 		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, []testTyp{}, 0, 0},
 		{"非空对空集", 0, 1000, 500, 2000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, []testTyp{}, 0, 0},
 		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{500, 1001, 1002}, []testTyp{}, 0, 0},
-		{"非空相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{500, 1000}, 500, 1000},
-		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+		{"相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{500, 1000}, 500, 1000},
+		{"有交集情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
 			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{500, 1000}, 500, 1000},
+		{"没有交集情况", 0, 1000, 500, 2000, []testTyp{1000, 1100, 2000}, []testTyp{400, 500}, []testTyp{}, 0, 0},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{500}, 500, 500},
+		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, []testTyp{}, 0, 0},
 
 		// 更换范围
-		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{500, 1000}, 500, 1000},
+		{"有交集情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{500, 1000}, 500, 1000},
 		{"没有交集情况", 500, 2000, 0, 1000, []testTyp{1000, 1100, 2000}, []testTyp{400, 500}, []testTyp{}, 0, 0},
+
+		// 负数
+		{"负数基数", -1000, 0, -500, 2000, []testTyp{-500, -100}, []testTyp{-500, -100}, []testTyp{-500, -100}, -500, -100},
+		{"负数有交集情况", -1000, 500, -500, 2000, []testTyp{-500, -400, -300, -200, -100}, []testTyp{-300, -200, -100, 0, 100, 200, 300, 400, 500},
+			[]testTyp{-300, -200, -100}, -300, -100},
+		{"负数没交集情况", -1000, 500, -500, 2000, []testTyp{-500, -400, -300, -200, -100}, []testTyp{0, 100, 200, 300, 400, 500}, []testTyp{}, 0, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -162,10 +178,10 @@ func TestDifferenceScope(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for receiver constructor.
-		min1    uint64
-		max1    uint64
-		min2    uint64
-		max2    uint64
+		min1    testTyp
+		max1    testTyp
+		min2    testTyp
+		max2    testTyp
 		addVal1 []testTyp
 		addVal2 []testTyp
 		// Named input parameters for target function.
@@ -177,15 +193,23 @@ func TestDifferenceScope(t *testing.T) {
 		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, []testTyp{}, 0, 0},
 		{"非空对空集", 0, 1000, 500, 2000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, []testTyp{1, 2, 300, 400, 500}, 1, 500},
 		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{500, 1001, 1002}, []testTyp{}, 0, 0},
-		{"非空相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{}, 0, 0},
-		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+		{"相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{}, 0, 0},
+		{"有交集情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
 			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{100, 200}, 100, 200},
+		{"没有交集情况", 0, 1000, 500, 2000, []testTyp{400, 500, 800}, []testTyp{600, 700, 1100}, []testTyp{400, 500, 800}, 400, 800},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{}, 0, 0},
+		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, []testTyp{500}, 500, 500},
 
 		// 更换范围
-		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{600, 2000}, 600, 2000},
-		{"没有交集情况", 500, 2000, 200, 1000, []testTyp{1000, 1100, 2000}, []testTyp{400, 500}, []testTyp{1000, 1100, 2000}, 1000, 2000},
-		{"空集", 500, 2000, 200, 1000, []testTyp{}, []testTyp{400, 500}, []testTyp{}, 0, 0},
+		{"有交集情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{600, 2000}, 600, 2000},
+		{"没有交集情况", 500, 2000, 0, 1000, []testTyp{1000, 1100, 2000}, []testTyp{400, 500}, []testTyp{1000, 1100, 2000}, 1000, 2000},
+
+		// 负数
+		{"负数基数", -1000, 0, -500, 2000, []testTyp{-500, -100}, []testTyp{-500, -100}, []testTyp{}, 0, 0},
+		{"负数有交集情况", -1000, 500, -500, 2000, []testTyp{-500, -400, -300, -200, -100}, []testTyp{-300, -200, -100, 0, 100, 200, 300, 400, 500},
+			[]testTyp{-500, -400}, -500, -400},
+		{"负数没交集情况", -1000, 500, -500, 2000, []testTyp{-500, -400, -300, -200, -100}, []testTyp{0, 100, 200, 300, 400, 500},
+			[]testTyp{-500, -400, -300, -200, -100}, -500, -100},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -244,10 +268,10 @@ func TestComplementScope(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for receiver constructor.
-		min1    uint64
-		max1    uint64
-		min2    uint64
-		max2    uint64
+		min1    testTyp
+		max1    testTyp
+		min2    testTyp
+		max2    testTyp
 		addVal1 []testTyp
 		addVal2 []testTyp
 		// Named input parameters for target function.
@@ -259,14 +283,24 @@ func TestComplementScope(t *testing.T) {
 		{"空集对空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{}, []testTyp{}, 0, 0},
 		{"非空对空集", 0, 1000, 500, 2000, []testTyp{1, 2, 300, 400, 500}, []testTyp{}, []testTyp{1, 2, 300, 400, 500}, 1, 500},
 		{"空集对非空集", 0, 1000, 500, 2000, []testTyp{}, []testTyp{500, 1001, 1002}, []testTyp{500, 1001, 1002}, 500, 1002},
-		{"非空相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{}, 0, 0},
-		{"非空不相等情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
-			[]testTyp{500, 1000, 1001, 2000}, []testTyp{100, 200, 1001, 2000}, 100, 2000},
+		{"相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{}, 0, 0},
+		{"相等情况", 0, 1000, 500, 2000, []testTyp{500, 1000}, []testTyp{500, 1000}, []testTyp{}, 0, 0},
+		{"有交集情况", 0, 1000, 500, 2000, []testTyp{100, 200, 500, 1000},
+			[]testTyp{500, 600, 1000, 1001, 2000}, []testTyp{100, 200, 600, 1001, 2000}, 100, 2000},
+		{"没有交集情况", 0, 1000, 500, 2000, []testTyp{400, 500, 800}, []testTyp{600, 700, 1100}, []testTyp{400, 500, 600, 700, 800, 1100}, 400, 1100},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{500}, []testTyp{}, 0, 0},
 		{"只有一个元素", 0, 1000, 500, 2000, []testTyp{500}, []testTyp{600}, []testTyp{500, 600}, 500, 600},
 
 		// 更换范围
-		{"非空不相等情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{400, 600, 2000}, 400, 2000},
+		{"有交集情况", 500, 2000, 0, 1000, []testTyp{500, 600, 1000, 2000}, []testTyp{400, 500, 1000}, []testTyp{400, 600, 2000}, 400, 2000},
+		{"没有交集情况", 500, 2000, 0, 1000, []testTyp{1000, 1100, 2000}, []testTyp{400, 500}, []testTyp{400, 500, 1000, 1100, 2000}, 400, 2000},
+
+		// 负数
+		{"负数基数", -1000, 0, -500, 2000, []testTyp{-500, -100}, []testTyp{-500, -100}, []testTyp{}, 0, 0},
+		{"负数有交集情况", -1000, 500, -500, 2000, []testTyp{-500, -400, -300, -200, -100}, []testTyp{-300, -200, -100, 0, 100, 500},
+			[]testTyp{-500, -400, 0, 100, 500}, -500, 500},
+		{"负数没交集情况", -1000, 500, -500, 2000, []testTyp{-500, -400, -300, -200, -100}, []testTyp{0, 100, 200, 300, 400, 500},
+			[]testTyp{-500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500}, -500, 500},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -324,10 +358,10 @@ func TestMuxSet_Diff_Base_SubSet(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for receiver constructor.
-		min1    uint64
-		max1    uint64
-		min2    uint64
-		max2    uint64
+		min1    testTyp
+		max1    testTyp
+		min2    testTyp
+		max2    testTyp
 		addVal1 []testTyp
 		addVal2 []testTyp
 		// Named input parameters for target function.
@@ -376,8 +410,8 @@ func TestScope_BatchAdd(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for target function.
-		min     uint64
-		max     uint64
+		min     testTyp
+		max     testTyp
 		addVal  []testTyp
 		wantval []testTyp
 		want    int
@@ -429,8 +463,8 @@ func TestScope_Contains(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for target function.
-		min    uint64
-		max    uint64
+		min    testTyp
+		max    testTyp
 		addVal []testTyp
 		vals   []testTyp
 		want   bool
@@ -473,8 +507,8 @@ func TestScope_BatchRemove(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for target function.
-		min    uint64
-		max    uint64
+		min    testTyp
+		max    testTyp
 		addVal []testTyp
 		vals   []testTyp
 		res    []testTyp
@@ -566,5 +600,54 @@ func TestScope_Diff_Base_Equal(t *testing.T) {
 	got = b.Equal(&a)
 	if !got {
 		t.Errorf("Equal() = %v, want %v", got, true)
+	}
+}
+
+func TestScope_Range(t *testing.T) {
+	type testTyp = int
+	tests := []struct {
+		name string // description of this test case
+		// Named input parameters for target function.
+		min     testTyp
+		max     testTyp
+		addVal  []testTyp
+		left    testTyp
+		right   testTyp
+		wantval []testTyp
+	}{
+		// TODO: Add test cases.
+		{"空集", 0, 1000, []testTyp{}, 0, 0, []testTyp{}},
+		{"正常范围", 0, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, 0, 1000, []testTyp{500, 600, 700, 800, 900, 1000}},
+		{"左侧超出范围", 0, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, -100, 700, []testTyp{500, 600, 700}},
+
+		{"空集", 500, 1000, []testTyp{}, 0, 1000, []testTyp{}},
+		{"正常范围", 500, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, 500, 800, []testTyp{500, 600, 700, 800}},
+		{"左侧超出范围", 500, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, 0, 700, []testTyp{500, 600, 700}},
+		{"右侧超出范围", 500, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, 800, 1500, []testTyp{800, 900, 1000}},
+		{"左右超出范围", 500, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, 0, 1500, []testTyp{500, 600, 700, 800, 900, 1000}},
+		{"右侧小于范围", 500, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, 0, 499, []testTyp{}},
+		{"左侧大于范围", 500, 1000, []testTyp{500, 600, 700, 800, 900, 1000}, 1001, 1500, []testTyp{}},
+
+		{"负数测试", -1000, 0, []testTyp{-1000, -900, -800, -700, -600, -500}, -1000, 0, []testTyp{-1000, -900, -800, -700, -600, -500}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// TODO: construct the receiver type.
+			var s Scope[testTyp]
+			s.InitRange(tt.min, tt.max)
+			if got := s.BatchAdd(tt.addVal...); got != len(tt.addVal) {
+				t.Errorf("BatchAdd() = %v, want %v,slice:%v", got, len(tt.addVal), s.Slice())
+			}
+			got := s.Range(tt.left, tt.right)
+			// TODO: update the condition below to compare got with tt.want.
+			if len(got) != len(tt.wantval) {
+				t.Errorf("Range() len = %v, want %v", len(got), len(tt.wantval))
+			}
+			for i := range got {
+				if got[i] != tt.wantval[i] {
+					t.Errorf("Range() = %v, want %v", got[i], tt.wantval[i])
+				}
+			}
+		})
 	}
 }
